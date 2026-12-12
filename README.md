@@ -1,0 +1,28 @@
+# 技术实验、开发工具与游戏
+
+[算法知识库](https://github.com/wyf027/leetcode-solu) · [原始版本](https://github.com/wyf027/leetcode-solu/tree/75fe449203e30a0652725b781a3e2e02653005f1)
+
+- [a2a-boss-sourcing](project/a2a-boss-sourcing/)
+- [a2a-desktop-pet](project/a2a-desktop-pet/)
+- [agent-desktop-pointer-demo](project/agent-desktop-pointer-demo/)
+- [ai-interview](project/ai-interview/)
+- [classic-games](project/classic-games/)
+- [declarative-partial-updates-demo](project/declarative-partial-updates-demo/)
+- [design-pattern](project/design-pattern/)
+- [devframe-demo](project/devframe-demo/)
+- [drag-sort](project/drag-sort/)
+- [graphql](project/graphql/)
+- [lan-desktop-share](project/lan-desktop-share/)
+- [le-e](project/le-e/)
+- [le-e-landing](project/le-e-landing/)
+- [mini-react](project/mini-react/)
+- [nodepod-demo](project/nodepod-demo/)
+- [ontology-graph-demo](project/ontology-graph-demo/)
+- [open-file-viewer-demo](project/open-file-viewer-demo/)
+- [rag-flow-demo](project/rag-flow-demo/)
+- [react-book](project/react-book/)
+- [react-demo](project/react-demo/)
+- [screenshot-workflow-lite](project/screenshot-workflow-lite/)
+- [upload](project/upload/)
+
+[实验](test/) · [JavaScript 专题](js专题/) · [重构](refactoring/) · [工程文档](docs/)
