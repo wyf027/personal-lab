@@ -6,6 +6,7 @@
 - [a2a-desktop-pet](project/a2a-desktop-pet/)
 - [agent-desktop-pointer-demo](project/agent-desktop-pointer-demo/)
 - [ai-interview](project/ai-interview/)
+- [antigravity-particles](project/antigravity-particles/)
 - [classic-games](project/classic-games/)
 - [declarative-partial-updates-demo](project/declarative-partial-updates-demo/)
 - [design-pattern](project/design-pattern/)
