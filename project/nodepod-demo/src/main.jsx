@@ -725,6 +725,8 @@ function App() {
   const { width, containerRef, mounted } = useContainerWidth();
   const [height, setHeight] = useState(window.innerHeight);
   const [revision, setRevision] = useState(0);
+  const reloadTimer = useRef();
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
   useEffect(() => {
     const resize = () => setHeight(window.innerHeight);
     window.addEventListener("resize", resize);
@@ -1296,7 +1298,9 @@ function App() {
       appendLog(`saved ${selectedFilePathRef.current}`);
       // The Vite WebSocket is not always reachable through the virtual HTTP bridge.
       // Remount the preview after saving so the bridge fetches the current files.
-      setRevision((previous) => previous + 1);
+      // Wait for Vite's async file watcher to invalidate transformed modules.
+      clearTimeout(reloadTimer.current);
+      reloadTimer.current = setTimeout(() => setRevision((previous) => previous + 1), 550);
     }
 
     await refreshFileSystem({ preserveEditor: true });
