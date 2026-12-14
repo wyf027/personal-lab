@@ -1,6 +1,10 @@
 # Antigravity 粒子调试页
 
-用支持 WebGL 2 的浏览器直接打开 [index.html](index.html)。页面内嵌渲染脚本和样式，可离线使用，无需安装依赖或启动服务。
+[下载粒子调试页](https://github.com/wyf027/personal-lab/raw/refs/heads/main/project/antigravity-particles/index.html)，用支持 WebGL 2 的浏览器打开保存的 `index.html`。如果浏览器显示源码，按 ⌘S 或 Ctrl+S 将文件保存为 `index.html`，再双击打开。
+
+已克隆仓库的用户可以直接打开本目录的 [index.html](index.html)。页面内嵌渲染脚本和样式，可离线使用，无需安装依赖或启动服务。
+
+## 试调粒子效果
 
 移动鼠标，观察彩色粒子环如何追随光标。试着把右上角的「粒子大小」从 0.59 调到 1.5，再拖动「扩散强度」，观察圆环附近粒子的位置变化。面板还可以调整三种颜色、内外环宽度和粒子密度。点击左下角的「重置参数」恢复默认值。
 

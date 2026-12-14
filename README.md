@@ -6,7 +6,7 @@
 - [a2a-desktop-pet](project/a2a-desktop-pet/)
 - [agent-desktop-pointer-demo](project/agent-desktop-pointer-demo/)
 - [ai-interview](project/ai-interview/)
-- [antigravity-particles](project/antigravity-particles/)
+- [Antigravity 粒子调试页](project/antigravity-particles/) · 移动鼠标引导彩色粒子环，用中文面板调整颜色、大小和密度。[下载单文件 HTML](https://github.com/wyf027/personal-lab/raw/refs/heads/main/project/antigravity-particles/index.html) 后可离线运行。
 - [classic-games](project/classic-games/)
 - [declarative-partial-updates-demo](project/declarative-partial-updates-demo/)
 - [design-pattern](project/design-pattern/)
