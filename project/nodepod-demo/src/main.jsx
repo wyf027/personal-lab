@@ -13,7 +13,7 @@ import "@vscode/codicons/dist/codicon.css";
 import "./styles.css";
 
 const LAYOUT_STORAGE_KEY = "nodepod-rgl-layout-v1";
-const COLLAPSED_DIRECTORIES = new Set([".nodepod"]);
+const COLLAPSED_DIRECTORIES = new Set([".nodepod", "node_modules", ".git"]);
 const PREVIEW_PATH = "/preview";
 
 self.MonacoEnvironment = {
@@ -67,10 +67,10 @@ const ITEM_CONSTRAINTS = {
 
 const DEFAULT_LAYOUT = [
   { i: "explorer", x: 0, y: 0, w: 2, h: 26 },
-  { i: "editor", x: 2, y: 0, w: 5, h: 19 },
-  { i: "preview", x: 7, y: 0, w: 5, h: 19 },
-  { i: "terminal", x: 2, y: 19, w: 5, h: 7 },
-  { i: "response", x: 7, y: 19, w: 5, h: 7 },
+  { i: "editor", x: 2, y: 0, w: 5, h: 17 },
+  { i: "preview", x: 7, y: 0, w: 5, h: 17 },
+  { i: "terminal", x: 2, y: 17, w: 5, h: 9 },
+  { i: "response", x: 7, y: 17, w: 5, h: 9 },
 ].map((item) => ({ ...item, ...ITEM_CONSTRAINTS[item.i] }));
 
 const evenColumnsOnly = {
@@ -143,7 +143,7 @@ function loadLayout() {
 
 function toPreviewUrl(url) {
   if (!url) return "";
-  return `${url.replace(/\/$/, "")}${PREVIEW_PATH}`;
+  return url.replace(/\/$/, "") + (url.endsWith("/3000") ? PREVIEW_PATH : "/");
 }
 
 function joinPodPath(parent, name) {
@@ -723,6 +723,13 @@ function FileContextMenu({
 
 function App() {
   const { width, containerRef, mounted } = useContainerWidth();
+  const [height, setHeight] = useState(window.innerHeight);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const resize = () => setHeight(window.innerHeight);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   const initialTerminalRef = useRef(null);
   if (!initialTerminalRef.current) {
     initialTerminalRef.current = createTerminalSession(1);
@@ -860,9 +867,14 @@ function App() {
   }
 
   function appendLog(message, terminalId = activeTerminalIdRef.current) {
-    const text = typeof message === "string" ? message : String(message);
+    // This panel is plain text. Strip terminal control sequences and blank screen clears.
+    const text = String(message)
+      .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+      .replace(/\r/g, "")
+      .trimEnd();
+    if (!text) return;
     updateTerminal(terminalId, (terminal) => ({
-      logs: terminal.logs + (text.endsWith("\n") ? text : `${text}\n`),
+      logs: (terminal.logs + text + "\n").slice(-50000),
     }));
   }
 
@@ -1280,7 +1292,12 @@ function App() {
     setSelectedFileSize(size);
     updateEditorDirty(false);
 
-    if (!silent) appendLog(`saved ${selectedFilePathRef.current}`);
+    if (!silent) {
+      appendLog(`saved ${selectedFilePathRef.current}`);
+      // The Vite WebSocket is not always reachable through the virtual HTTP bridge.
+      // Remount the preview after saving so the bridge fetches the current files.
+      setRevision((previous) => previous + 1);
+    }
 
     await refreshFileSystem({ preserveEditor: true });
   }
@@ -1471,7 +1488,8 @@ function App() {
         setServerUrl(url);
         setPreviewStatus(`Port ${port}`);
         setStatus("虚拟 HTTP 服务已启动");
-        await readApiStatus(url);
+        if (port === 3000) await readApiStatus(url);
+        else setApiResult(`Development server · Port ${port}\n${url}/\n\n保存源文件后自动刷新预览`);
       },
     });
     nodepodRef.current = nodepod;
@@ -1483,11 +1501,16 @@ function App() {
       })),
     );
 
-    watcherRef.current = nodepod.fs.watch("/", { recursive: true }, () => {
-      refreshFileSystem({ preserveEditor: true }).catch((error) => {
-        appendLog(error instanceof Error ? error.message : String(error));
-      });
+    let refreshTimer;
+    const watcher = nodepod.fs.watch("/", { recursive: true }, () => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshFileSystem({ preserveEditor: true }).catch((error) => {
+          appendLog(error instanceof Error ? error.message : String(error));
+        });
+      }, 100);
     });
+    watcherRef.current = { close() { clearTimeout(refreshTimer); watcher.close(); } };
 
     await refreshFileSystem();
     await startServer({ saveBeforeRun: false });
@@ -1536,6 +1559,11 @@ function App() {
           "External commands run through Nodepod spawn(), for example:",
           '  node -e "console.log(process.cwd())"',
           "  node server.js",
+          "Vite example (run each line separately):",
+          "  npx create-vite@6.5.0 studio --template vanilla",
+          "  cd studio",
+          "  npm install",
+          "  npm run dev",
           "Ctrl+C kills the active terminal process.",
         ].join("\n"),
         terminalId,
@@ -1775,7 +1803,7 @@ function App() {
   );
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#0b0d12] text-zinc-100">
+    <div className="flex h-[100dvh] flex-col bg-[#0b0d12] text-zinc-100">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#242832] bg-[#12151d] px-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="grid h-7 w-7 place-items-center rounded bg-[#1389fd] text-sm font-semibold text-white">
@@ -1859,7 +1887,7 @@ function App() {
             layout={layout}
             gridConfig={{
               cols: 12,
-              rowHeight: 30,
+              rowHeight: Math.max(16, (height - 56) / 26 - 8),
               margin: [8, 8],
               containerPadding: [8, 8],
               maxRows: Infinity,
@@ -2017,7 +2045,7 @@ function App() {
                     </form>
                     {previewFrameUrl ? (
                       <iframe
-                        key={previewFrameUrl}
+                        key={previewFrameUrl + "#" + revision}
                         title="Nodepod service preview"
                         className="min-h-0 flex-1 bg-white"
                         src={previewFrameUrl}
@@ -2106,7 +2134,7 @@ function App() {
                   </div>
                   <pre
                     ref={terminalOutputRef}
-                    className="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs leading-5 text-[#8ff0b6]"
+                    className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-2 font-mono text-xs leading-5 text-[#8ff0b6]"
                   >
                     {activeTerminal?.logs}
                   </pre>
@@ -2163,7 +2191,7 @@ function App() {
             </div>
 
             <div key="response" className="min-h-0">
-              <Panel title="Response" meta="/api/status">
+              <Panel title="Response" meta={previewUrl.endsWith(PREVIEW_PATH) ? "/api/status" : previewStatus}>
                 <pre className="h-full overflow-auto bg-[#0b0d12] p-3 font-mono text-xs leading-5 text-zinc-300">
                   {apiResult}
                 </pre>
