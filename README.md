@@ -11,7 +11,6 @@
 - [declarative-partial-updates-demo](project/declarative-partial-updates-demo/)
 - [design-pattern](project/design-pattern/)
 - [devframe-demo](project/devframe-demo/)
-- [drag-sort](project/drag-sort/)
 - [graphql](project/graphql/)
 - [lan-desktop-share](project/lan-desktop-share/)
 - [le-e](project/le-e/)
