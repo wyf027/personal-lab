@@ -12,7 +12,16 @@ import stripAnsi from 'strip-ansi'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { loadSourceFile } from '../infrastructure/sourceFile'
-import { codeX, codeY, columnAt, expandTabs, highlight, numberColor } from './codePresentation'
+import {
+  codeX,
+  codeY,
+  columnAt,
+  expandTabs,
+  highlight,
+  indentGuides,
+  indentStep,
+  numberColor,
+} from './codePresentation'
 
 const props = defineProps<{
   language: Language
@@ -71,75 +80,6 @@ const color = (value: number, rgb: boolean, fallback: string): string => {
 }
 type Run = { x: number; y: number; text: string; width: number; style: Style }
 const runs = shallowRef<Run[] | null>(null)
-// Keep the preview until Micro has painted, then keep the last frame while it
-// clears its alternate screen and the saved file is being read back.
-watchEffect(() => {
-  if (!props.editor.state.active) return
-  void props.editor.state.revision
-  const terminal = props.editor.terminal
-  const buffer = terminal.buffer.active
-  const first = buffer.getLine(buffer.viewportY)?.translateToString(false) ?? ''
-  const gutter = first.match(/^ *\d+ /)?.[0]
-  const info = buffer.getLine(buffer.viewportY + terminal.rows - 1)?.translateToString(true)
-  if (!first.trim() && !info?.trim()) return
-  if (gutter) ruler.value = gutter.length
-  const output: Run[] = []
-  for (let y = 0; y < terminal.rows; y++) {
-    const line = buffer.getLine(buffer.viewportY + y)
-    const raw = line?.translateToString(true) ?? ''
-    const numbered = /^ *\d+ /.test(raw)
-    const spans = numbered ? highlight(raw.slice(ruler.value), props.language, props.width) : []
-    let token = 0
-    let previous: Run | undefined
-    let previousStyle = ''
-    for (let x = 0; x < Math.min(terminal.cols, props.width - inset.value - 1); x++) {
-      const cell = line?.getCell(x)
-      if (!cell || cell.getWidth() === 0) continue
-      const cursor =
-        props.focused &&
-        props.editor.state.active &&
-        props.editor.state.cursorVisible &&
-        x === buffer.cursorX &&
-        buffer.baseY + buffer.cursorY === buffer.viewportY + y
-      const offset = x - ruler.value
-      while (token + 1 < spans.length && spans[token + 1]!.x <= offset) token++
-      const bg = cell.isBgDefault()
-        ? colors.base
-        : color(cell.getBgColor(), cell.isBgRGB(), colors.base)
-      const style: Style = {
-        fg: numbered
-          ? offset < 0
-            ? numberColor
-            : (spans[token]?.fg ?? colors.text)
-          : cell.isFgDefault()
-            ? colors.text
-            : color(cell.getFgColor(), cell.isFgRGB(), colors.text),
-        bg: bg === '#282828' || bg === '#323232' ? colors.base : bg,
-        bold: !!cell.isBold(),
-        italic: !!cell.isItalic(),
-        dim: !!cell.isDim(),
-        underline: !!cell.isUnderline(),
-        inverse: !!cell.isInverse() !== cursor,
-      }
-      const text = cell.isInvisible() ? ' '.repeat(cell.getWidth()) : cell.getChars() || ' '
-      // Plain spaces inherit the pane background in both modes. Preserve selections and the cursor.
-      if (text === ' ' && style.bg === colors.base && !style.inverse && !style.underline) {
-        previous = undefined
-        continue
-      }
-      const key = JSON.stringify(style)
-      if (previous && previousStyle === key) {
-        previous.text += text
-        previous.width += cell.getWidth()
-      } else {
-        previous = { x, y, text, width: cell.getWidth(), style }
-        output.push(previous)
-        previousStyle = key
-      }
-    }
-  }
-  runs.value = output
-})
 const popup = computed(() => {
   void props.editor.state.revision
   const state = props.editor.state,
@@ -241,12 +181,102 @@ watch(
   { immediate: true },
 )
 const source = computed(() => stripAnsi(saved.value?.text ?? props.snippet).replace(/\r/g, ''))
+const step = computed(() => indentStep(source.value, props.language))
 const lines = computed(() => {
   if (!source.value || runs.value) return []
-  return source.value
+  const width = props.width - codeX - 1
+  const rows = source.value
     .split('\n')
     .slice(0, Math.max(1, props.height - codeY - 2))
-    .map((line) => highlight(expandTabs(line), props.language, props.width - codeX - 1))
+    .map(expandTabs)
+  const guides = indentGuides(rows, step.value, width)
+  return rows.map((line, i) => [
+    ...(guides[i] ?? []).map((x) => ({ x, text: '│', fg: THEME.syntax.indent.fg })),
+    ...highlight(line, props.language, width),
+  ])
+})
+
+// Keep the preview until Micro has painted, then keep the last frame while it
+// clears its alternate screen and the saved file is being read back.
+watchEffect(() => {
+  if (!props.editor.state.active) return
+  void props.editor.state.revision
+  const terminal = props.editor.terminal
+  const buffer = terminal.buffer.active
+  const first = buffer.getLine(buffer.viewportY)?.translateToString(false) ?? ''
+  const gutter = first.match(/^ *\d+ /)?.[0]
+  const info = buffer.getLine(buffer.viewportY + terminal.rows - 1)?.translateToString(true)
+  if (!first.trim() && !info?.trim()) return
+  if (gutter) ruler.value = gutter.length
+  const rows = Array.from({ length: terminal.rows }, (_, y) => {
+    const raw = buffer.getLine(buffer.viewportY + y)?.translateToString(false) ?? ''
+    return /^ *\d+ /.test(raw) ? raw.slice(ruler.value).trimEnd() : null
+  })
+  const guides = indentGuides(
+    rows.map((line) => line ?? ''),
+    step.value,
+    props.width - codeX - 1,
+  )
+  const output: Run[] = []
+  for (let y = 0; y < terminal.rows; y++) {
+    const line = buffer.getLine(buffer.viewportY + y)
+    const code = rows[y]
+    const numbered = code != null
+    const spans = numbered ? highlight(code, props.language, props.width) : []
+    let token = 0
+    let previous: Run | undefined
+    let previousStyle = ''
+    for (let x = 0; x < Math.min(terminal.cols, props.width - inset.value - 1); x++) {
+      const cell = line?.getCell(x)
+      if (!cell || cell.getWidth() === 0) continue
+      const cursor =
+        props.focused &&
+        props.editor.state.active &&
+        props.editor.state.cursorVisible &&
+        x === buffer.cursorX &&
+        buffer.baseY + buffer.cursorY === buffer.viewportY + y
+      const offset = x - ruler.value
+      while (token + 1 < spans.length && spans[token + 1]!.x <= offset) token++
+      const bg = cell.isBgDefault()
+        ? colors.base
+        : color(cell.getBgColor(), cell.isBgRGB(), colors.base)
+      const style = {
+        fg: numbered
+          ? offset < 0
+            ? numberColor
+            : (spans[token]?.fg ?? colors.text)
+          : cell.isFgDefault()
+            ? colors.text
+            : color(cell.getFgColor(), cell.isFgRGB(), colors.text),
+        bg: bg === '#282828' || bg === '#323232' ? colors.base : bg,
+        bold: !!cell.isBold(),
+        italic: !!cell.isItalic(),
+        dim: !!cell.isDim(),
+        underline: !!cell.isUnderline(),
+        inverse: !!cell.isInverse() !== cursor,
+      }
+      let text = cell.isInvisible() ? ' '.repeat(cell.getWidth()) : cell.getChars() || ' '
+      // Plain spaces inherit the pane background in both modes. Preserve selections and the cursor.
+      if (text === ' ' && style.bg === colors.base && !style.inverse && !style.underline) {
+        if (!numbered || !guides[y]?.includes(offset)) {
+          previous = undefined
+          continue
+        }
+        text = '│'
+        style.fg = THEME.syntax.indent.fg
+      }
+      const key = JSON.stringify(style)
+      if (previous && previousStyle === key) {
+        previous.text += text
+        previous.width += cell.getWidth()
+      } else {
+        previous = { x, y, text, width: cell.getWidth(), style }
+        output.push(previous)
+        previousStyle = key
+      }
+    }
+  }
+  runs.value = output
 })
 </script>
 

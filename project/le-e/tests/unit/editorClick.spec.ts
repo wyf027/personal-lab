@@ -57,7 +57,7 @@ it('starts editing at the clicked template position without activating on the to
   try {
     await nextTick()
     app.scheduler.flush()
-    expect(app.terminal.snapshot().lines[8]).toContain('return 1')
+    expect(app.terminal.snapshot().lines[8]).toContain('│ return 1')
     click(86, 8)
     click(99, 4)
     expect(edit).not.toHaveBeenCalled()
