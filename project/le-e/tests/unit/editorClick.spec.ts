@@ -98,3 +98,41 @@ it('saves before forwarding an outside click and keeps editing if the save fails
     dispose()
   }
 })
+
+it('keeps code visible across the empty launch and exit screens of Micro', async () => {
+  const { app, editor, dispose } = setup()
+  const read = async () => {
+    await nextTick()
+    app.scheduler.flush()
+    return app.terminal.snapshot().lines[7]
+  }
+  const source = await import('../../src/infrastructure/sourceFile')
+  let finish!: (value: { path: string; text: string }) => void
+  const load = vi.spyOn(source, 'loadSourceFile').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  try {
+    expect(await read()).toContain('function f()')
+    editor.state.path = '/tmp/sum.js'
+    editor.state.active = true
+    expect(await read()).toContain('function f()')
+    await new Promise<void>((done) => editor.terminal.write('1 let result = 2', done))
+    editor.state.revision++
+    expect(await read()).toContain('let result = 2')
+    editor.terminal.reset()
+    editor.state.revision++
+    expect(await read()).toContain('let result = 2')
+    editor.state.active = false
+    expect(await read()).toContain('let result = 2')
+    finish({ path: editor.state.path, text: 'let result = 3' })
+    await vi.waitFor(async () => {
+      expect(await read()).toContain('let result = 3')
+    })
+  } finally {
+    load.mockRestore()
+    dispose()
+  }
+})

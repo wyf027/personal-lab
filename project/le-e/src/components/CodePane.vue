@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TBox, TText, TView } from '@simon_he/vue-tui'
 import type { Style } from '@simon_he/vue-tui'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
 
 import type { EmbeddedMicro } from '../infrastructure/embeddedMicro'
 import type { TerminalInputEvent } from '../application/terminalInput'
@@ -27,12 +27,7 @@ const props = defineProps<{
   focused: boolean
 }>()
 // Micro right-aligns its ruler based on the number of digits in the file.
-const ruler = computed(() => {
-  void props.editor.state.revision
-  const buffer = props.editor.terminal.buffer.active
-  const first = buffer.getLine(buffer.viewportY)?.translateToString(true) ?? ''
-  return first.match(/^ *\d+ /)?.[0].length ?? 2
-})
+const ruler = ref(2)
 const inset = computed(() => Math.max(1, codeX - ruler.value))
 const originX = computed(() => props.x + inset.value)
 watch(
@@ -74,18 +69,28 @@ const color = (value: number, rgb: boolean, fallback: string): string => {
     .map((n) => (levels[n] ?? 0).toString(16).padStart(2, '0'))
     .join('')}`
 }
-const runs = computed(() => {
+type Run = { x: number; y: number; text: string; width: number; style: Style }
+const runs = shallowRef<Run[] | null>(null)
+// Keep the preview until Micro has painted, then keep the last frame while it
+// clears its alternate screen and the saved file is being read back.
+watchEffect(() => {
+  if (!props.editor.state.active) return
   void props.editor.state.revision
   const terminal = props.editor.terminal
   const buffer = terminal.buffer.active
-  const output: { x: number; y: number; text: string; width: number; style: Style }[] = []
+  const first = buffer.getLine(buffer.viewportY)?.translateToString(false) ?? ''
+  const gutter = first.match(/^ *\d+ /)?.[0]
+  const info = buffer.getLine(buffer.viewportY + terminal.rows - 1)?.translateToString(true)
+  if (!first.trim() && !info?.trim()) return
+  if (gutter) ruler.value = gutter.length
+  const output: Run[] = []
   for (let y = 0; y < terminal.rows; y++) {
     const line = buffer.getLine(buffer.viewportY + y)
     const raw = line?.translateToString(true) ?? ''
     const numbered = /^ *\d+ /.test(raw)
     const spans = numbered ? highlight(raw.slice(ruler.value), props.language, props.width) : []
     let token = 0
-    let previous: (typeof output)[number] | undefined
+    let previous: Run | undefined
     let previousStyle = ''
     for (let x = 0; x < Math.min(terminal.cols, props.width - inset.value - 1); x++) {
       const cell = line?.getCell(x)
@@ -116,8 +121,13 @@ const runs = computed(() => {
         underline: !!cell.isUnderline(),
         inverse: !!cell.isInverse() !== cursor,
       }
-      const key = JSON.stringify(style)
       const text = cell.isInvisible() ? ' '.repeat(cell.getWidth()) : cell.getChars() || ' '
+      // Plain spaces inherit the pane background in both modes. Preserve selections and the cursor.
+      if (text === ' ' && style.bg === colors.base && !style.inverse && !style.underline) {
+        previous = undefined
+        continue
+      }
+      const key = JSON.stringify(style)
       if (previous && previousStyle === key) {
         previous.text += text
         previous.width += cell.getWidth()
@@ -128,7 +138,7 @@ const runs = computed(() => {
       }
     }
   }
-  return output
+  runs.value = output
 })
 const popup = computed(() => {
   void props.editor.state.revision
@@ -194,19 +204,22 @@ const filename = computed(() => {
 })
 const saved = ref<{ name: string; text: string } | null>(null)
 const file = computed(() =>
-  props.editor.state.active
+  runs.value
     ? (props.editor.state.path.split('/').at(-1) ?? filename.value)
     : (saved.value?.name ?? filename.value),
 )
 let lastOpened: { key: string; path: string } | undefined
 watch(
   [filename, () => props.editor.state.active],
-  async ([key, active], _, onCleanup) => {
+  async ([key, active], previous, onCleanup) => {
+    if (!active && key !== previous[0]) {
+      saved.value = null
+      runs.value = null
+    }
     if (active) {
       lastOpened = { key, path: props.editor.state.path }
       return
     }
-    saved.value = null
     if (!props.problem) return
     const path =
       lastOpened?.key === key
@@ -220,14 +233,16 @@ watch(
       cancelled = true
     })
     const local = await loadSourceFile(path, props.language).catch(() => null)
-    if (!cancelled && local?.text !== undefined)
-      saved.value = { name: path.split('/').at(-1) ?? key, text: local.text }
+    if (cancelled) return
+    saved.value =
+      local?.text === undefined ? null : { name: path.split('/').at(-1) ?? key, text: local.text }
+    runs.value = null
   },
   { immediate: true },
 )
 const source = computed(() => stripAnsi(saved.value?.text ?? props.snippet).replace(/\r/g, ''))
 const lines = computed(() => {
-  if (!source.value || props.editor.state.active) return []
+  if (!source.value || runs.value) return []
   return source.value
     .split('\n')
     .slice(0, Math.max(1, props.height - codeY - 2))
@@ -271,7 +286,7 @@ const lines = computed(() => {
     />
     <TText :x="1" :y="2" :value="'─'.repeat(width - 1)" :style="uiStyle.line" />
     <TView
-      v-if="editor.state.active"
+      v-if="runs"
       :x="inset"
       :y="codeY"
       :w="Math.max(1, width - inset - 1)"
@@ -322,9 +337,9 @@ const lines = computed(() => {
     <template v-else>
       <template v-for="(tokens, i) in lines" :key="i">
         <TText
-          :x="1"
+          :x="codeX - 1 - String(i + 1).length"
           :y="i + codeY"
-          :value="String(i + 1).padStart(4)"
+          :value="String(i + 1)"
           :style="{ fg: numberColor, bg: colors.base }"
         />
         <TText
@@ -355,7 +370,7 @@ const lines = computed(() => {
       :y="height - 1"
       :w="Math.max(1, width - (width > 44 ? 19 : 4))"
       :value="
-        editor.state.active
+        runs
           ? '编辑中  ·  Ctrl+S 保存'
           : problem
             ? (saved ? '本地代码' : '模板预览') + '  ·  点击或按 e 编辑'

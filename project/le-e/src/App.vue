@@ -246,11 +246,9 @@ const message = computed(
         ? '正在加载题库…'
         : loadingDetail.value
           ? '正在加载题面…'
-          : props.controller.state.activeOperation === 'edit' && !props.editor?.state.active
-            ? '正在打开编辑器…'
-            : props.editor?.state.active
-              ? '点击代码区外保存并退出  ·  Ctrl+Q 退出'
-              : ''),
+          : props.editor?.state.active
+            ? '点击代码区外保存并退出  ·  Ctrl+Q 退出'
+            : ''),
 )
 function switchLayout(next: LayoutMode) {
   columns.setMode(next)
@@ -512,7 +510,9 @@ async function leaveEditor(event: TerminalInputEvent & { cellX: number; cellY: n
   if (!editor || leavingEditor || actionBusy.value) return
   leavingEditor = true
   const { cols, rows } = props.screen
-  actionMessage.value = '正在保存…'
+  const pending = setTimeout(() => {
+    actionMessage.value = '正在保存…'
+  }, 400)
   try {
     // Wait for both Micro's save receipt and the CLI bridge to release the selected problem.
     if (!(await editor.save(true))) {
@@ -530,6 +530,7 @@ async function leaveEditor(event: TerminalInputEvent & { cellX: number; cellY: n
     actionMessage.value = error instanceof Error ? error.message : '保存失败。'
     return
   } finally {
+    clearTimeout(pending)
     leavingEditor = false
   }
   // The save button has already done its job. All other clicks retain their normal action.
