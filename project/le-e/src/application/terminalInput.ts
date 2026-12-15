@@ -10,12 +10,12 @@ export interface TerminalInputBus {
   setHandler(handler: TerminalInputHandler): () => void
 }
 
-export function createTerminalInputBus(): TerminalInputBus {
+export function createTerminalInputBus(fallback?: TerminalInputHandler): TerminalInputBus {
   let currentHandler: TerminalInputHandler | null = null
 
   return {
     dispatch(event) {
-      return currentHandler?.(event) ?? false
+      return currentHandler?.(event) || fallback?.(event) || false
     },
     setHandler(handler) {
       currentHandler = handler

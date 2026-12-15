@@ -5,7 +5,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import type { AppController, EditorPosition } from './application/createAppController'
 import { createKeyRouter } from './application/keyRouter'
 import type { UiInteractionState } from './application/keyRouter'
-import type { TerminalInputBus } from './application/terminalInput'
+import type { TerminalInputBus, TerminalInputEvent } from './application/terminalInput'
 import CookieLoginDialog from './components/CookieLoginDialog.vue'
 import FavoriteFolderList from './components/FavoriteFolderList.vue'
 import ActionBar from './components/ActionBar.vue'
@@ -249,7 +249,7 @@ const message = computed(
           : props.controller.state.activeOperation === 'edit' && !props.editor?.state.active
             ? '正在打开编辑器…'
             : props.editor?.state.active
-              ? 'Ctrl+S 保存  ·  Ctrl+Q 退出'
+              ? '点击代码区外保存并退出  ·  Ctrl+Q 退出'
               : ''),
 )
 function switchLayout(next: LayoutMode) {
@@ -486,18 +486,64 @@ const editorAction = async (action: 'save' | 'test' | 'submit') => {
     actionBusy.value = false
   }
 }
+let editSession: Promise<boolean> | undefined
+let pendingEdit: { id: number; position: EditorPosition | undefined } | undefined
+watch(loadingDetail, (loading) => {
+  if (loading || !pendingEdit) return
+  const { id, position } = pendingEdit
+  pendingEdit = undefined
+  if (selectedProblem.value?.id === id && !props.controller.state.lastError) startEditing(position)
+})
 function startEditing(position?: EditorPosition) {
-  if (
-    props.controller.state.activeOperation ||
-    !selectedProblem.value ||
-    showingFavoriteFolders.value
-  )
+  if (!selectedProblem.value || showingFavoriteFolders.value) return
+  if (loadingDetail.value) {
+    pendingEdit = { id: selectedProblem.value.id, position }
     return
+  }
+  if (props.controller.state.activeOperation) return
   actionMessage.value = ''
   columns.expand('editor')
-  void props.controller.editSelected(position)
+  editSession = props.controller.editSelected(position)
+}
+
+let leavingEditor = false
+async function leaveEditor(event: TerminalInputEvent & { cellX: number; cellY: number }) {
+  const editor = props.editor
+  if (!editor || leavingEditor || actionBusy.value) return
+  leavingEditor = true
+  const { cols, rows } = props.screen
+  actionMessage.value = '正在保存…'
+  try {
+    // Wait for both Micro's save receipt and the CLI bridge to release the selected problem.
+    if (!(await editor.save(true))) {
+      ui.focus = 'editor'
+      actionMessage.value = editor.state.error || '未能保存，已保留编辑。'
+      return
+    }
+    if (editSession && !(await editSession)) {
+      actionMessage.value = props.controller.state.lastError?.message ?? '编辑器未能正常退出。'
+      return
+    }
+    actionMessage.value = ''
+  } catch (error) {
+    ui.focus = 'editor'
+    actionMessage.value = error instanceof Error ? error.message : '保存失败。'
+    return
+  } finally {
+    leavingEditor = false
+  }
+  // The save button has already done its job. All other clicks retain their normal action.
+  const right = cols - event.cellX
+  if (event.cellY >= footerY.value && right <= 37 && right > 27) {
+    actionMessage.value = '已保存。'
+    return
+  }
+  if (!editor.state.active && cols === props.screen.cols && rows === props.screen.rows)
+    props.inputBus.dispatch(event)
 }
 const removeInputHandler = props.inputBus.setHandler((event) => {
+  if (leavingEditor) return true
+  if (event.type === 'pointerdown' || event.type === 'keydown') pendingEdit = undefined
   if (tooSmall.value) {
     dragging.value = false
     pointer.value = null
@@ -526,6 +572,15 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     return true
   }
   if (event.type === 'click' && (event.button ?? 0) === 0 && !suppressDragClick) {
+    const inEditor =
+      !editorCollapsed.value &&
+      event.cellX >= editorX.value &&
+      event.cellY >= workspaceY.value + 3 &&
+      event.cellY < logY.value
+    if (!modal && props.editor?.state.active && !inEditor) {
+      void leaveEditor(event)
+      return true
+    }
     if (
       !modal &&
       event.cellY === 1 &&

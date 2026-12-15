@@ -35,7 +35,7 @@ export function runTerminalApp(options: RunTerminalAppOptions = {}): void {
     cols: process.stdout.columns ?? 100,
     rows: process.stdout.rows ?? 28,
   })
-  const inputBus = createTerminalInputBus()
+  const inputBus = createTerminalInputBus((event): boolean => app.events.dispatch(event))
   const editor = createEmbeddedMicro(options.editorCommand ?? options.vimCommand)
   const sessionTokens = createSessionTokenStore()
   const controller = createAppController({
@@ -128,8 +128,7 @@ export function runTerminalApp(options: RunTerminalAppOptions = {}): void {
       process.stdin.ref()
       return createStdinDriver({
         dispatch(event) {
-          const handled = inputBus.dispatch(event)
-          const prevented = handled || app.events.dispatch(event)
+          const prevented = inputBus.dispatch(event)
           queueMicrotask(() => lifecycle.forceRender())
           return prevented
         },

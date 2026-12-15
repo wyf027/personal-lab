@@ -57,7 +57,7 @@ function save(bp)
     if id == nil or not id:match("^[%w%-]+$") then return false end
     local ok = false
     if bp.Buf.AbsPath == os.getenv("LE_E_SOURCE_PATH") then
-        ok = bp.Buf:Save() == nil
+        ok = (action == "close" and not bp.Buf:Modified()) or bp.Buf:Save() == nil
     end
     local reply = io.open(config.ConfigDir .. "/" .. id, "w")
     if reply == nil then return false end
