@@ -1,3 +1,4 @@
+import type { ProblemExamples } from '../domain/problem'
 import { htmlToTerminalMarkdown } from './problemStatement'
 
 const GRAPHQL_ENDPOINT = 'https://leetcode.cn/graphql/'
@@ -28,6 +29,8 @@ const QUESTION_DETAIL_QUERY = `
       titleSlug
       translatedTitle
       translatedContent
+      codeSnippets { langSlug code }
+      exampleTestcases
     }
   }
 `
@@ -52,7 +55,7 @@ export interface ChineseProblemSummary {
   readonly slug: string
 }
 
-export interface ChineseProblemDetail {
+export interface ChineseProblemDetail extends ProblemExamples {
   readonly questionId?: number
   readonly originalTitle: string
   readonly title: string
@@ -225,7 +228,23 @@ export function createChineseProblemCatalog({
       ) {
         return null
       }
+      const snippets: Record<string, string> = {}
+      const templates = Reflect.get(question, 'codeSnippets')
+      if (Array.isArray(templates)) {
+        for (const item of templates) {
+          if (
+            item &&
+            typeof item.langSlug === 'string' &&
+            ['javascript', 'python3', 'cpp', 'java'].includes(item.langSlug) &&
+            typeof item.code === 'string'
+          )
+            snippets[item.langSlug] = item.code
+        }
+      }
+      const examples = Reflect.get(question, 'exampleTestcases')
       return {
+        ...(Object.keys(snippets).length ? { snippets } : {}),
+        ...(typeof examples === 'string' && examples ? { exampleTestcases: examples } : {}),
         ...(Number.isSafeInteger(questionId) && questionId > 0 ? { questionId } : {}),
         originalTitle,
         title,

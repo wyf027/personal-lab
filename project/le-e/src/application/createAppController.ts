@@ -93,7 +93,7 @@ export interface AppController {
   cycleLanguage(): void
   setDifficulty(difficulty: Difficulty | 'all'): void
   toggleStarredOnly(): void
-  toggleView(): void
+  toggleView(target?: AppControllerState['viewMode']): void
   openDailyProblem(): Promise<boolean>
   moveFavoriteFolder(delta: number): void
   openFavoriteFolder(slug?: string): boolean
@@ -102,7 +102,7 @@ export interface AppController {
   selectProblem(id: number): void
   moveSelection(delta: number): void
   loadSelectedDetail(): Promise<boolean>
-  editSelected(): Promise<boolean>
+  editSelected(position?: EditorPosition): Promise<boolean>
   confirmEditorSaved(): Promise<boolean>
   dispose(): void
   testSelected(): Promise<boolean>
@@ -130,8 +130,15 @@ export interface EditorBridgeDependencies {
   loadSource(path: string, language?: Language): Promise<ValidatedSourceFile>
 }
 
+export interface EditorPosition {
+  readonly line: number
+  readonly column: number
+}
 export interface VimEditorDependencies {
-  open(path: string, options: { readonly signal: AbortSignal }): Promise<void>
+  open(
+    path: string,
+    options: { readonly signal: AbortSignal; readonly position?: EditorPosition },
+  ): Promise<void>
 }
 
 export function createAppController({
@@ -164,7 +171,7 @@ export function createAppController({
     submissionStatuses: new Map(),
     submitDialog: closeSubmitDialog(),
     cookieLogin: { open: false, submitting: false, error: null },
-    logExpanded: true,
+    logExpanded: false,
     viewMode: 'all',
     favoritePage: 'folders',
     favoriteFolders: [],
@@ -637,7 +644,7 @@ export function createAppController({
     })
   }
 
-  const editSelected = async (): Promise<boolean> => {
+  const editSelected = async (position?: EditorPosition): Promise<boolean> => {
     const id = state.selectedProblemId
     if (
       id === null ||
@@ -688,7 +695,10 @@ export function createAppController({
       editorDocument = { id, path: document.path, language: state.language }
       terminalSuspended = true
       await suspendForEditor()
-      await vimEditor.open(document.path, { signal: abortController.signal })
+      await vimEditor.open(document.path, {
+        signal: abortController.signal,
+        ...(position ? { position } : {}),
+      })
       await editorBridge.loadSource(document.path, state.language)
       await bridge.complete()
 
@@ -897,13 +907,20 @@ export function createAppController({
       state.filters = { ...state.filters, starredOnly: !state.filters.starredOnly }
       syncSelection()
     },
-    toggleView() {
+    toggleView(target) {
       if (state.activeOperation !== null || activeEditorAbortController !== null) return
       activeDetailAbortController?.abort()
-      if (state.viewMode === 'all') {
+      const view =
+        target ??
+        (state.viewMode === 'all'
+          ? 'favorites'
+          : state.viewMode === 'favorites' && officialGateway
+            ? 'official'
+            : 'all')
+      if (view === 'favorites') {
         state.viewMode = 'favorites'
         state.favoritePage = 'folders'
-      } else if (state.viewMode === 'favorites' && officialGateway) {
+      } else if (view === 'official') {
         void showOfficialPlans()
         return
       } else {

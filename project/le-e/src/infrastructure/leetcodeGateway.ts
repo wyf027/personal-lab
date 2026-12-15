@@ -551,6 +551,8 @@ export function createLeetCodeGateway({
                 title: detail.originalTitle,
                 localizedTitle: detail.title,
                 statement: detail.statement,
+                ...(detail.snippets ? { snippets: detail.snippets } : {}),
+                ...(detail.exampleTestcases ? { exampleTestcases: detail.exampleTestcases } : {}),
                 fetchedAt: now(),
               },
             }
@@ -592,6 +594,10 @@ export function createLeetCodeGateway({
                 ...parsed.value,
                 localizedTitle: localized.title,
                 statement: localized.statement,
+                ...(localized.snippets ? { snippets: localized.snippets } : {}),
+                ...(localized.exampleTestcases
+                  ? { exampleTestcases: localized.exampleTestcases }
+                  : {}),
               },
             }
       } catch {

@@ -4,8 +4,8 @@ import stringWidth from 'string-width'
 import { computed, ref, watch } from 'vue'
 
 import type { ProblemSummary } from '../domain/problem'
-import { THEME } from '../styles/theme'
-import { borderedListContentRows, nextListWindowStart } from './listViewport'
+import { colors, uiStyle } from '../styles/theme'
+import { nextListWindowStart } from './listViewport'
 
 const props = defineProps<{
   problems: ProblemSummary[]
@@ -14,14 +14,11 @@ const props = defineProps<{
   y: number
   width: number
   height: number
-  focused: boolean
   loading: boolean
-  title?: string
 }>()
 const emit = defineEmits<{ select: [id: number] }>()
 
-// Rows start at y=1 inside a bordered TBox, so the last drawable row is height - 3.
-const contentRows = computed(() => borderedListContentRows(props.height))
+const contentRows = computed(() => Math.max(1, props.height - 1))
 const selectedIndex = computed(() => props.problems.findIndex(({ id }) => id === props.selectedId))
 const start = ref(0)
 defineExpose({
@@ -52,70 +49,103 @@ const clip = (value: string, width: number): string => {
   return `${output}…`
 }
 
-const rowText = (problem: ProblemSummary): string => {
-  const marker = problem.id === props.selectedId ? '>' : ' '
-  const id = problem.frontendId ?? String(problem.id)
-  if (props.width < 12) return clip(id, props.width - 3)
-  if (props.width < 28)
-    return clip(`${marker}${id} ${problem.localizedTitle ?? problem.title}`, props.width - 3)
-  const starred = problem.starred ? '★' : ' '
-  const solved =
-    problem.solveStatus === 'solved' ? '✓' : problem.solveStatus === 'attempted' ? '~' : ' '
-  const prefix = `${marker}${starred}${solved} ${id.padStart(4)} `
-  const difficulty = problem.difficulty.padEnd(6)
-  const titleWidth = Math.max(
-    1,
-    props.width - 3 - stringWidth(prefix) - stringWidth(difficulty) - 1,
-  )
-  const title = clip(problem.localizedTitle ?? problem.title, titleWidth)
-  const paddedTitle = `${title}${' '.repeat(Math.max(0, titleWidth - stringWidth(title)))}`
-  return `${prefix}${paddedTitle} ${difficulty}`
-}
-
-const rowStyle = (problem: ProblemSummary) => {
-  if (problem.id === props.selectedId) return THEME.selected
-  if (problem.difficulty === 'Easy') return THEME.easy
-  if (problem.difficulty === 'Medium') return THEME.medium
-  return THEME.hard
-}
+const difficulty = { Easy: '易', Medium: '中', Hard: '难' }
+const tone = { Easy: colors.mint, Medium: colors.gold, Hard: colors.red }
+const entries = computed(() =>
+  visible.value.map((p) => {
+    const selected = p.id === props.selectedId
+    const bg = selected ? colors.selected : colors.list
+    const id = p.frontendId ?? String(p.id)
+    const compact = props.width < 18
+    const title = p.localizedTitle ?? p.title
+    return {
+      id: p.id,
+      style: { bg, fg: selected ? '#a2f5d7' : colors.text },
+      marker:
+        p.solveStatus === 'solved'
+          ? '✓'
+          : p.solveStatus === 'attempted'
+            ? '◐'
+            : p.starred
+              ? '★'
+              : ' ',
+      number: id.padStart(4),
+      text: compact
+        ? clip(id + ' ' + title, Math.max(1, props.width - 3))
+        : clip(title, props.width - 13),
+      difficulty: difficulty[p.difficulty],
+      color: tone[p.difficulty],
+      selected,
+    }
+  }),
+)
 </script>
-
 <template>
   <TBox
     :x="x"
     :y="y"
-    :w="width"
+    :w="width - 1"
     :h="height"
-    border
-    :title="`${focused ? '> ' : ''}${title ?? 'Problems'} · ${problems.length}`"
+    :border="false"
     :padding="0"
-    :style="focused ? THEME.borderActive : THEME.border"
+    :z-index="0"
+    :style="uiStyle.list"
   >
-    <TText v-if="loading" :x="1" :y="1" value="◐ 加载题目中…" :style="THEME.warning" />
     <TText
-      v-else-if="problems.length === 0"
+      v-if="loading || !problems.length"
       :x="1"
       :y="1"
-      value="No matching problems."
-      :style="THEME.muted"
+      :w="width - 2"
+      :value="loading ? '◌ 正在加载题库…' : '暂无匹配题目'"
+      :style="{ bg: colors.list, fg: colors.muted }"
     />
     <TView
-      v-for="(problem, index) in visible"
-      v-show="!loading"
-      :key="problem.id"
-      :x="1"
-      :y="index + 1"
-      :w="Math.max(1, width - 2)"
+      v-for="(row, i) in entries"
+      v-else
+      :key="row.id"
+      :x="0"
+      :y="i"
+      :w="width - 1"
       :h="1"
-      @click="!loading && emit('select', problem.id)"
+      @click="emit('select', row.id)"
     >
-      <TText
-        :x="0"
-        :y="0"
-        :w="Math.max(1, width - 2)"
-        :value="rowText(problem)"
-        :style="rowStyle(problem)"
-      />
+      <TText :x="0" :y="0" :w="width - 1" :value="row.selected ? '▎' : ''" :style="row.style" />
+      <template v-if="width >= 18">
+        <TText
+          :x="1"
+          :y="0"
+          :value="row.marker"
+          :style="{ bg: row.style.bg, fg: row.marker === '✓' ? colors.mint : colors.gold }"
+        />
+        <TText
+          :x="3"
+          :y="0"
+          :w="4"
+          :value="row.number"
+          :style="{ bg: row.style.bg, fg: row.selected ? colors.mint : colors.muted }"
+        />
+        <TText
+          :x="width - 4"
+          :y="0"
+          :value="row.difficulty"
+          :style="{ bg: row.style.bg, fg: row.color }"
+        />
+      </template>
+      <TText :x="width >= 18 ? 8 : 1" :y="0" :value="row.text" :style="row.style" />
     </TView>
+    <TText
+      :x="1"
+      :y="height - 1"
+      :w="width - 2"
+      :value="problems.length + ' 题'"
+      :style="{ bg: colors.list, fg: colors.muted }"
+    />
+    <TText
+      v-if="width >= 16"
+      :x="width - 9"
+      :y="height - 1"
+      value="收起 ‹"
+      :style="{ bg: colors.list, fg: colors.muted }"
+    />
   </TBox>
 </template>

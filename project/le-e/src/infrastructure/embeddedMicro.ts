@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { reactive } from 'vue'
 import { env as processEnvironment } from 'node:process'
 
+import type { EditorPosition } from '../application/createAppController'
 import type { TerminalInputEvent } from '../application/terminalInput'
 import { MICRO_COMPLETION_PLUGIN } from './microCompletion'
 
@@ -173,7 +174,10 @@ export function createEmbeddedMicro(command = 'micro') {
     selectCompletion(index: number) {
       state.completionIndex = Math.max(0, Math.min(state.completionItems.length - 1, index))
     },
-    async open(path: string, { signal }: { signal: AbortSignal }): Promise<void> {
+    async open(
+      path: string,
+      { signal, position }: { signal: AbortSignal; position?: EditorPosition },
+    ): Promise<void> {
       signal.throwIfAborted()
       if (disposed) throw new Error('Micro has been disposed.')
       if (child) throw new Error('Micro is already open.')
@@ -184,7 +188,13 @@ export function createEmbeddedMicro(command = 'micro') {
       try {
         await writeFile(
           join(configDirectory, 'settings.json'),
-          JSON.stringify({ showchars: 'ispace=│,itab=│' }),
+          JSON.stringify({
+            statusline: false,
+            cursorline: false,
+            syntax: false,
+            ruler: true,
+            infobar: true,
+          }),
           { mode: 0o600 },
         )
         await writeFile(join(configDirectory, 'init.lua'), SAVE_PLUGIN, { mode: 0o600 })
@@ -210,7 +220,9 @@ export function createEmbeddedMicro(command = 'micro') {
         }
         signal.throwIfAborted()
         if (disposed) throw new Error('Micro has been disposed.')
-        const processHandle = pty.spawn(executable, ['-config-dir', configDirectory, '--', path], {
+        const args = ['-config-dir', configDirectory, '--', path]
+        if (position) args.push('+' + position.line + ':' + position.column)
+        const processHandle = pty.spawn(executable, args, {
           name: 'xterm-256color',
           cols: terminal.cols,
           rows: terminal.rows,

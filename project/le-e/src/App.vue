@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { TBox, TText, TView } from '@simon_he/vue-tui'
+import { TBox, TText } from '@simon_he/vue-tui'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 
-import type { AppController } from './application/createAppController'
+import type { AppController, EditorPosition } from './application/createAppController'
 import { createKeyRouter } from './application/keyRouter'
 import type { UiInteractionState } from './application/keyRouter'
 import type { TerminalInputBus } from './application/terminalInput'
 import CookieLoginDialog from './components/CookieLoginDialog.vue'
 import FavoriteFolderList from './components/FavoriteFolderList.vue'
+import ActionBar from './components/ActionBar.vue'
 import HeaderBar from './components/HeaderBar.vue'
 import HelpOverlay from './components/HelpOverlay.vue'
 import LogPanel from './components/LogPanel.vue'
@@ -16,11 +17,16 @@ import ProblemList from './components/ProblemList.vue'
 import ResizeNotice from './components/ResizeNotice.vue'
 import SubmitDialog from './components/SubmitDialog.vue'
 import ColumnRail from './components/ColumnRail.vue'
-import { useWorkspaceColumns, railWidth, type Column } from './application/workspaceColumns'
+import {
+  useWorkspaceColumns,
+  railWidth,
+  type Column,
+  type LayoutMode,
+} from './application/workspaceColumns'
 import CodePane from './components/CodePane.vue'
 import type { EmbeddedMicro } from './infrastructure/embeddedMicro'
 import { RUNTIME_CONFIG } from './config/runtime'
-import { THEME } from './styles/theme'
+import { THEME, colors, uiStyle } from './styles/theme'
 
 export interface ScreenSize {
   cols: number
@@ -47,6 +53,12 @@ const ui = reactive<UiInteractionState>({
   helpOpen: false,
   detailScroll: 0,
   logScroll: 0,
+})
+const loginX = computed(() => props.screen.cols - 15)
+const loginWidth = 14
+const loginLabel = computed(() => {
+  if (props.controller.state.cookieLogin.submitting) return '登录中…'
+  return '登录 [c]'
 })
 const problemList = ref<InstanceType<typeof ProblemList> | null>(null)
 const folderList = ref<InstanceType<typeof FavoriteFolderList> | null>(null)
@@ -84,14 +96,6 @@ const selectedDetail = computed(() => {
       : detail.title.normalize('NFKC').trim().toLocaleLowerCase() ===
         problem.title.normalize('NFKC').trim().toLocaleLowerCase()
   return matches ? detail : null
-})
-const sourceReady = computed(() => {
-  const id = props.controller.state.selectedProblemId
-  return (
-    id !== null &&
-    selectedProblem.value?.identityStatus === 'resolved' &&
-    props.controller.state.sourceReadyIds.has(id)
-  )
 })
 const testStatus = computed(() => {
   const id = props.controller.state.selectedProblemId
@@ -168,10 +172,11 @@ const favoriteInSelectedFolder = computed(() => {
         problem.title.normalize('NFKC').trim().toLocaleLowerCase(),
   )
 })
-const headerHeight = 4
+const headerHeight = 3
 const footerHeight = 3
 const columns = useWorkspaceColumns(() => props.screen.cols)
 const {
+  mode,
   listWidth,
   detailX,
   detailWidth,
@@ -183,35 +188,135 @@ const {
   sideResults,
   toggleList,
 } = columns
+const dividers = computed(() => [
+  ...(mode.value === '三栏' ? [{ id: 'list', x: detailX.value }] : []),
+  ...(mode.value !== '专注' ? [{ id: 'width', x: editorX.value }] : []),
+])
 const resultsX = computed(() => editorX.value + railWidth - 1)
 const requestedLogHeight = ref<number | null>(null)
-// Adjacent panes share their border cell, which is also the resize hit target.
-const availableHeight = computed(() => props.screen.rows - headerHeight - footerHeight + 1)
-const logHeight = computed(() =>
-  props.controller.state.logExpanded
-    ? Math.max(
-        3,
-        Math.min(
-          requestedLogHeight.value ?? (testResult.value?.outcome === 'failed' ? 12 : 6),
-          availableHeight.value - 8,
-        ),
-      )
-    : 3,
-)
+const availableHeight = computed(() => props.screen.rows - headerHeight - footerHeight)
 const workspaceY = computed(() => headerHeight)
-const middleHeight = computed(
-  () => availableHeight.value - (sideResults.value ? 1 : logHeight.value),
-)
 const footerY = computed(() => props.screen.rows - footerHeight)
-const logY = computed(() =>
-  sideResults.value ? footerY.value : workspaceY.value + middleHeight.value - 1,
+const logTab = ref<'cases' | 'result' | 'logs'>('logs')
+const logExpanded = computed(() => props.controller.state.logExpanded || sideResults.value)
+const logHeight = computed(() =>
+  sideResults.value
+    ? availableHeight.value
+    : !logExpanded.value
+      ? 2
+      : Math.max(4, Math.min(requestedLogHeight.value ?? 10, availableHeight.value - 9)),
 )
+const logY = computed(() => footerY.value - logHeight.value)
+// Keep the console reachable below the workspace if the editor is too narrow for tabs.
+const fullLog = computed(() => !sideResults.value && editorWidth.value < 34)
+const logX = computed(() =>
+  sideResults.value ? resultsX.value : fullLog.value ? 0 : editorX.value + 1,
+)
+const middleHeight = computed(() => availableHeight.value - (fullLog.value ? logHeight.value : 0))
+const editorHeight = computed(() =>
+  sideResults.value ? middleHeight.value : availableHeight.value - logHeight.value,
+)
+const workspaceEnd = computed(() => workspaceY.value + middleHeight.value)
+const inConsole = (x: number, y: number) => x >= logX.value && y >= logY.value && y < footerY.value
 const loadingDetail = computed(() => props.controller.state.activeOperation === 'load-detail')
+const difficulty = computed(
+  () =>
+    ({ all: '全部', Easy: '简单', Medium: '中等', Hard: '困难' })[
+      props.controller.state.filters.difficulty
+    ],
+)
+const listSearch = computed(() =>
+  ui.searchMode
+    ? ui.searchDraft + '▏'
+    : props.controller.state.filters.query ||
+      (props.controller.state.viewMode !== 'all' && !showingFavoriteFolders.value
+        ? '‹ ' + problemListTitle.value
+        : showingFavoriteFolders.value
+          ? collectionLabel.value
+          : '搜索题目'),
+)
+const actionMessage = ref('')
+const message = computed(
+  () =>
+    actionMessage.value ||
+    props.controller.state.lastError?.message ||
+    (ui.searchMode
+      ? '搜索  ' + ui.searchDraft + '▏'
+      : loadingCatalog.value
+        ? '正在加载题库…'
+        : loadingDetail.value
+          ? '正在加载题面…'
+          : props.controller.state.activeOperation === 'edit' && !props.editor?.state.active
+            ? '正在打开编辑器…'
+            : props.editor?.state.active
+              ? 'Ctrl+S 保存  ·  Ctrl+Q 退出'
+              : ''),
+)
+function switchLayout(next: LayoutMode) {
+  columns.setMode(next)
+  ui.focus =
+    props.editor?.state.active || next === '专注'
+      ? 'editor'
+      : next === '双栏'
+        ? 'detail'
+        : 'problems'
+}
+function navigate(view: AppController['state']['viewMode']) {
+  if (props.controller.state.activeOperation || props.editor?.state.active) return
+  switchLayout('三栏')
+  props.controller.toggleView(view)
+  ui.detailScroll = 0
+}
+function chooseLog(next: typeof logTab.value) {
+  if (!logExpanded.value || (next === logTab.value && !sideResults.value))
+    props.controller.toggleLog()
+  logTab.value = next
+  ui.focus = 'log'
+  ui.logScroll = 0
+}
+function cycleFocus(back = false) {
+  const order = focusOrder.value
+  const current = order.findIndex((p) => p === ui.focus)
+  ui.focus = order[(current + (back ? order.length - 1 : 1)) % order.length] ?? 'detail'
+}
+watch(
+  () => props.controller.state.activeOperation,
+  (operation) => {
+    if (operation === 'test') logTab.value = 'result'
+    if (operation === 'submit') logTab.value = 'logs'
+  },
+)
+watch(sideResults, (active) => {
+  if (active) logTab.value = testResult.value ? 'result' : 'logs'
+})
+// Load the first selected problem after refresh. Reuse the controller's identity checks.
+watch(
+  [
+    () => props.controller.state.phase,
+    () => props.controller.state.selectedProblemId,
+    showingFavoriteFolders,
+  ],
+  ([phase, id, folders], _, onCleanup) => {
+    if (phase !== 'ready' || id === null || folders) return
+    ui.detailScroll = 0
+    actionMessage.value = ''
+    const timer = setTimeout(() => {
+      if (
+        !props.controller.state.activeOperation &&
+        !selectedDetail.value &&
+        !props.controller.state.cookieLogin.open
+      )
+        void props.controller.loadSelectedDetail()
+    }, 180)
+    onCleanup(() => clearTimeout(timer))
+  },
+)
 
 const focusOrder = computed(() => {
   const order: UiInteractionState['focus'][] = []
-  if (!props.editor?.state.active && !listCollapsed.value) order.push('problems')
-  if (!detailCollapsed.value) order.push('detail')
+  if (!props.editor?.state.active && mode.value === '三栏' && !listCollapsed.value)
+    order.push('problems')
+  if (mode.value !== '专注' && !detailCollapsed.value) order.push('detail')
   if (!editorCollapsed.value) order.push('editor')
   order.push('log')
   return order
@@ -244,14 +349,6 @@ const openFavoriteFolder = (slug: string): void => {
   ui.focus = 'problems'
   ui.detailScroll = 0
 }
-const showOfficialPlans = (): void => {
-  if (props.controller.state.activeOperation !== null || props.editor?.state.active) return
-  columns.expand('problems')
-  ui.focus = 'problems'
-  ui.detailScroll = 0
-  void props.controller.showOfficialPlans()
-}
-
 const selectProblem = (id: number): void => {
   if (props.controller.state.activeOperation !== null || props.editor?.state.active) return
   props.controller.selectProblem(id)
@@ -271,6 +368,7 @@ const openDailyProblem = (): void => {
     state.submitDialog.open
   )
     return
+  if (mode.value === '专注') switchLayout('双栏')
   restoreColumn('detail')
   ui.detailScroll = 0
   void props.controller.openDailyProblem()
@@ -306,10 +404,20 @@ const hoveredDivider = computed<Divider | null>(() => {
   if (dragging.value) return dragging.value
   const position = pointer.value
   if (!position || position.x < 0 || position.x >= props.screen.cols) return null
-  if (position.x === detailX.value && position.y >= workspaceY.value && position.y < logY.value)
+  if (
+    mode.value === '三栏' &&
+    position.x === detailX.value &&
+    position.y >= workspaceY.value &&
+    position.y < workspaceEnd.value
+  )
     return 'list'
-  if (!sideResults.value && position.y === logY.value) return 'log'
-  if (position.x === editorX.value && position.y >= workspaceY.value && position.y < logY.value)
+  if (!sideResults.value && position.x >= logX.value && position.y === logY.value) return 'log'
+  if (
+    mode.value !== '专注' &&
+    position.x === editorX.value &&
+    position.y >= workspaceY.value &&
+    position.y < workspaceEnd.value
+  )
     return 'width'
   return null
 })
@@ -342,7 +450,6 @@ function clickRail(column: Column, x: number, y: number) {
 }
 let suppressDragClick = false
 let microMouseDown = false
-const actionMessage = ref('')
 const editorAction = async (action: 'save' | 'test' | 'submit') => {
   if (actionBusy.value || props.controller.state.submitDialog.open) return
   if (['test', 'submit'].includes(props.controller.state.activeOperation ?? '')) return
@@ -367,14 +474,28 @@ const editorAction = async (action: 'save' | 'test' | 'submit') => {
     else {
       actionMessage.value = ''
       if (!props.editor?.state.active) ui.focus = 'log'
-      if (action === 'test') await props.controller.testSelected()
-      else props.controller.openSubmitDialog()
+      if (action === 'test') {
+        if (!(await props.controller.testSelected()) && !testResult.value)
+          actionMessage.value =
+            props.controller.state.lastError?.message ?? '按 e 打开并保存代码后再运行'
+      } else props.controller.openSubmitDialog()
     }
   } catch (error) {
     actionMessage.value = error instanceof Error ? error.message : '操作失败，请重试。'
   } finally {
     actionBusy.value = false
   }
+}
+function startEditing(position?: EditorPosition) {
+  if (
+    props.controller.state.activeOperation ||
+    !selectedProblem.value ||
+    showingFavoriteFolders.value
+  )
+    return
+  actionMessage.value = ''
+  columns.expand('editor')
+  void props.controller.editSelected(position)
 }
 const removeInputHandler = props.inputBus.setHandler((event) => {
   if (tooSmall.value) {
@@ -404,6 +525,15 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     }
     return true
   }
+  if (event.type === 'click' && (event.button ?? 0) === 0 && !suppressDragClick) {
+    if (
+      !modal &&
+      event.cellY === 1 &&
+      event.cellX >= loginX.value &&
+      event.cellX < loginX.value + loginWidth
+    )
+      return handleInput({ type: 'keydown', key: 'c' })
+  }
   if (modal) {
     dragging.value = false
     pointer.value = null
@@ -415,11 +545,16 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
   }
   if (event.type === 'pointerdown') suppressDragClick = false
   if ('cellX' in event) pointer.value = { x: event.cellX, y: event.cellY }
-  if ('cellY' in event && event.cellY === footerY.value && !dragging.value && !microMouseDown) {
+  if ('cellY' in event && event.cellY >= footerY.value && !dragging.value && !microMouseDown) {
     if (event.type === 'click') {
-      if (event.cellX >= 1 && event.cellX < 13) void editorAction('save')
-      else if (event.cellX >= 15 && event.cellX < 27) void editorAction('test')
-      else if (event.cellX >= 29 && event.cellX < 41) void editorAction('submit')
+      const x = event.cellX,
+        right = props.screen.cols - x
+      if (x >= 1 && x < 10) ui.helpOpen = true
+      else if (x >= 10 && x < 20) cycleFocus()
+      else if (x >= 21 && x < 34) toggleList()
+      else if (right <= 10) void editorAction('submit')
+      else if (right <= 26 && right > 11) void editorAction('test')
+      else if (right <= 37 && right > 27) void editorAction('save')
     }
     return true
   }
@@ -433,17 +568,9 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     if (dragging.value || !Number.isFinite(event.deltaY) || event.deltaY === 0) return true
     const step = Math.sign(event.deltaY) * 3
     if (event.cellX < 0 || event.cellX >= props.screen.cols) return true
-    if (
-      event.cellY < footerY.value &&
-      (sideResults.value
-        ? event.cellY >= workspaceY.value && event.cellX >= resultsX.value
-        : event.cellY >= logY.value)
-    ) {
-      ui.logScroll = Math.max(
-        0,
-        ui.logScroll + (testResult.value?.outcome === 'failed' ? step : -step),
-      )
-    } else if (event.cellY >= workspaceY.value && event.cellY < logY.value) {
+    if (inConsole(event.cellX, event.cellY)) {
+      ui.logScroll = Math.max(0, ui.logScroll + (logTab.value === 'logs' ? -step : step))
+    } else if (event.cellY >= workspaceY.value && event.cellY < workspaceEnd.value) {
       if (!listCollapsed.value && event.cellX < detailX.value) {
         if (showingFavoriteFolders.value) folderList.value?.scrollBy(step)
         else problemList.value?.scrollBy(step)
@@ -454,7 +581,11 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
       ) {
         ui.detailScroll = Math.max(0, ui.detailScroll + step)
       } else if (!editorCollapsed.value && event.cellX > editorX.value) {
-        props.editor?.mouse(event, editorX.value + 1, workspaceY.value + 1)
+        props.editor?.mouse(
+          event,
+          codePane.value?.originX ?? editorX.value + 1,
+          workspaceY.value + 4,
+        )
       }
     }
     return true
@@ -479,7 +610,7 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
       }
     }
     if (microMouseDown && (event.type === 'pointermove' || event.type === 'pointerup')) {
-      props.editor?.mouse(event, editorX.value + 1, workspaceY.value + 1)
+      props.editor?.mouse(event, codePane.value?.originX ?? editorX.value + 1, workspaceY.value + 4)
       if (event.type === 'pointerup') microMouseDown = false
       return true
     }
@@ -505,7 +636,20 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
       return true
     }
     if (event.type === 'click' || event.type === 'pointerdown') {
-      if (event.cellY >= workspaceY.value && event.cellY < logY.value) {
+      const x = event.cellX,
+        y = event.cellY
+      if (inConsole(x, y)) {
+        if (event.type === 'click' && y === logY.value + 1) {
+          const offset = x - logX.value
+          if (offset >= props.screen.cols - logX.value - 4 && props.screen.cols - logX.value > 32) {
+            if (sideResults.value) restoreColumn('editor')
+            else chooseLog(logTab.value)
+          } else chooseLog(offset < 12 ? 'cases' : offset < 23 ? 'result' : 'logs')
+        }
+        ui.focus = 'log'
+        return true
+      }
+      if (event.cellY >= workspaceY.value && event.cellY < workspaceEnd.value) {
         const rail = railAt(event.cellX)
         if (rail) {
           if (event.type === 'click') {
@@ -516,33 +660,66 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
           return true
         }
         lastClick = null
-        if (sideResults.value && event.cellX >= resultsX.value) {
-          ui.focus = 'log'
+        if (x < detailX.value && mode.value === '三栏') {
+          if (
+            y === workspaceEnd.value - 1 &&
+            !showingFavoriteFolders.value &&
+            x >= listWidth.value - 10 &&
+            listWidth.value >= 16
+          ) {
+            if (event.type === 'click') toggleList()
+            return true
+          }
+          if (y < workspaceY.value + 3) {
+            if (event.type === 'click' && !props.editor?.state.active) {
+              if (listWidth.value >= 18 && x >= listWidth.value - 9)
+                handleInput({ type: 'keydown', key: 'd' })
+              else if (props.controller.state.viewMode !== 'all' && !showingFavoriteFolders.value)
+                openBreadcrumbRoot()
+              else handleInput({ type: 'keydown', key: '/' })
+            }
+            return true
+          }
+        }
+        if (
+          x > editorX.value &&
+          !editorCollapsed.value &&
+          y >= workspaceY.value + 3 &&
+          !props.editor?.state.active
+        ) {
+          if (event.type === 'click' && (event.button ?? 0) === 0)
+            startEditing(codePane.value?.positionAt(x, y))
+          return true
+        }
+        if (x > editorX.value && y < workspaceY.value + 3) {
+          if (event.type === 'click' && x >= props.screen.cols - 17 && !props.editor?.state.active)
+            props.controller.cycleLanguage()
           return true
         }
       }
-      if (event.cellY === headerHeight && event.cellX >= 0 && event.cellX < 4) {
-        if (event.type === 'click') toggleList()
-        return true
-      }
-      if (event.cellY >= workspaceY.value && event.cellY < logY.value)
+      if (event.cellY >= workspaceY.value && event.cellY < workspaceEnd.value)
         ui.focus =
           event.cellX >= editorX.value
             ? 'editor'
             : !listCollapsed.value && event.cellX < detailX.value
               ? 'problems'
               : 'detail'
-      else if (event.cellY >= logY.value) ui.focus = 'log'
     }
     if (
       !editorCollapsed.value &&
       event.cellX > editorX.value &&
       event.cellX < props.screen.cols - 1 &&
-      event.cellY > workspaceY.value &&
+      event.cellY >= workspaceY.value + 4 &&
       event.cellY < logY.value &&
       props.editor?.state.active
     ) {
-      if (props.editor.mouse(event, editorX.value + 1, workspaceY.value + 1)) {
+      if (
+        props.editor.mouse(
+          event,
+          codePane.value?.originX ?? editorX.value + 1,
+          workspaceY.value + 4,
+        )
+      ) {
         if (event.type === 'pointerdown') microMouseDown = true
         return true
       }
@@ -550,10 +727,7 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
   }
   if (event.type === 'keydown') {
     if (event.key === 'F6' || (event.key === 'Tab' && ui.focus !== 'editor')) {
-      const order = focusOrder.value
-      const current = order.findIndex((pane) => pane === ui.focus)
-      ui.focus =
-        order[(current + (event.shiftKey ? order.length - 1 : 1)) % order.length] ?? 'detail'
+      cycleFocus(event.shiftKey)
       return true
     }
     if (props.editor?.state.active && editorCollapsed.value && event.key === 'e') {
@@ -576,7 +750,14 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
   if (ui.focus === 'editor' && props.editor?.state.active && !editorCollapsed.value)
     return props.editor.input(event)
   if (event.type === 'keydown' && !props.editor?.state.active) {
-    if (['/', 'v', 'o', '[', ']'].includes(event.key)) columns.expand('problems')
+    if (['/', 'v', 'o', '[', ']'].includes(event.key)) {
+      if (mode.value !== '三栏') switchLayout('三栏')
+      columns.expand('problems')
+    }
+    if (event.key === 'l') {
+      chooseLog('logs')
+      return true
+    }
     if (event.key === 'Enter' && !showingFavoriteFolders.value) columns.expand('detail')
   }
   if (
@@ -584,9 +765,7 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     event.key === 'e' &&
     props.controller.state.activeOperation === null
   ) {
-    actionMessage.value = ''
-    columns.expand('editor')
-    void props.controller.editSelected()
+    startEditing()
     return true
   }
   if (
@@ -595,6 +774,15 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     (event.key === 't' || event.key === 's')
   ) {
     void editorAction(event.key === 't' ? 'test' : 'submit')
+    return true
+  }
+  if (
+    ui.focus === 'log' &&
+    event.type === 'keydown' &&
+    ['ArrowUp', 'ArrowDown', 'j', 'k'].includes(event.key)
+  ) {
+    const step = event.key === 'ArrowUp' || event.key === 'k' ? -1 : 1
+    ui.logScroll = Math.max(0, ui.logScroll + (logTab.value === 'logs' ? -step : step))
     return true
   }
   if (props.controller.state.activeOperation === 'edit') {
@@ -626,164 +814,139 @@ onUnmounted(removeInputHandler)
     <HeaderBar
       :state="controller.state"
       :width="screen.cols"
-      :focused="ui.focus === 'filters'"
-      :search-mode="ui.searchMode"
-      :search-draft="ui.searchDraft"
+      :mode="mode"
+      :login-label="loginLabel"
+      @navigate="navigate"
+      @layout="switchLayout"
       @open-daily="openDailyProblem"
     />
-    <TView :x="screen.cols - 18" :y="0" :w="16" :h="1" @click="showOfficialPlans">
-      <TText :x="0" :y="0" :w="16" value="官方题单 [o]" :style="THEME.title" />
-    </TView>
-    <ColumnRail
-      v-if="listCollapsed"
-      :x="0"
-      :y="workspaceY"
-      :height="middleHeight"
-      :label="controller.state.viewMode === 'all' ? '题库' : collectionLabel"
-      icon="▶"
-    />
-    <FavoriteFolderList
-      v-else-if="showingFavoriteFolders"
-      ref="folderList"
-      :folders="officialView ? controller.visibleOfficialPlans() : controller.state.favoriteFolders"
-      :selected-slug="
-        officialView
-          ? controller.state.selectedOfficialPlanSlug
-          : controller.state.selectedFavoriteFolderSlug
-      "
-      :label="collectionLabel"
-      :error="officialView ? controller.state.officialError : null"
-      :x="0"
-      :y="headerHeight + 1"
-      :width="listWidth"
-      :height="middleHeight - 1"
-      :focused="ui.focus === 'problems'"
-      :loading="loadingCatalog"
-      @open="openFavoriteFolder"
-    />
-    <ProblemList
-      v-else
-      ref="problemList"
-      :problems="visibleProblems"
-      :selected-id="controller.state.selectedProblemId"
-      :x="0"
-      :y="headerHeight + 1"
-      :width="listWidth"
-      :height="middleHeight - 1"
-      :focused="ui.focus === 'problems'"
-      :title="`${problemListTitle} · b 收起`"
-      :loading="loadingCatalog"
-      @select="selectProblem"
-    />
-    <TText
-      v-if="!listCollapsed"
-      :x="1"
-      :y="headerHeight"
-      :w="2"
-      :z-index="2"
-      value="◀"
-      :style="THEME.title"
-    />
-    <TView
-      v-if="listWidth >= 13"
-      :x="4"
-      :y="headerHeight"
-      :w="8"
-      :h="1"
-      @click="openBreadcrumbRoot"
-    >
-      <TText
+    <template v-if="mode === '三栏'">
+      <TBox
+        v-if="!listCollapsed"
         :x="0"
-        :y="0"
-        :w="8"
-        :value="controller.state.viewMode === 'all' ? '题库' : collectionLabel"
-        :style="THEME.title"
-      />
-    </TView>
-    <template
-      v-if="listWidth >= 18 && controller.state.viewMode !== 'all' && !showingFavoriteFolders"
-    >
-      <TText :x="13" :y="headerHeight" value="›" :style="THEME.muted" />
-      <TView
-        :x="15"
-        :y="headerHeight"
-        :w="Math.max(1, listWidth - 16)"
-        :h="1"
-        @click="selectedCollection && openFavoriteFolder(selectedCollection.slug)"
+        :y="workspaceY"
+        :w="listWidth - 1"
+        :h="3"
+        :border="false"
+        :style="uiStyle.list"
       >
+        <TText :x="1" :y="1" value="/" :style="{ fg: colors.mint, bg: colors.list }" />
+        <TText
+          :x="3"
+          :y="1"
+          :w="Math.max(1, listWidth - (listWidth >= 18 ? 13 : 4))"
+          :value="listSearch"
+          :style="{ bg: colors.list, fg: ui.searchMode ? colors.text : colors.muted }"
+        />
+        <TText
+          v-if="listWidth >= 18"
+          :x="listWidth - 9"
+          :y="1"
+          :value="difficulty + ' ⌄'"
+          :style="{ bg: colors.list, fg: colors.muted }"
+        />
         <TText
           :x="0"
-          :y="0"
-          :w="Math.max(1, listWidth - 16)"
-          :value="selectedCollection?.name ?? ''"
+          :y="2"
+          :value="'─'.repeat(listWidth - 1)"
+          :style="{ bg: colors.list, fg: ui.searchMode ? colors.mint : colors.line }"
+        />
+      </TBox>
+      <ColumnRail
+        v-if="listCollapsed"
+        :x="0"
+        :y="workspaceY"
+        :height="middleHeight"
+        :label="controller.state.viewMode === 'all' ? '题库' : collectionLabel"
+        icon="▶"
+      />
+      <FavoriteFolderList
+        v-else-if="showingFavoriteFolders"
+        ref="folderList"
+        :folders="
+          officialView ? controller.visibleOfficialPlans() : controller.state.favoriteFolders
+        "
+        :selected-slug="
+          officialView
+            ? controller.state.selectedOfficialPlanSlug
+            : controller.state.selectedFavoriteFolderSlug
+        "
+        :label="collectionLabel"
+        :error="officialView ? controller.state.officialError : null"
+        :x="0"
+        :y="workspaceY + 3"
+        :width="listWidth"
+        :height="middleHeight - 3"
+        :focused="ui.focus === 'problems'"
+        :loading="loadingCatalog"
+        @open="openFavoriteFolder"
+      />
+      <ProblemList
+        v-else
+        ref="problemList"
+        :problems="visibleProblems"
+        :selected-id="controller.state.selectedProblemId"
+        :x="0"
+        :y="workspaceY + 3"
+        :width="listWidth"
+        :height="middleHeight - 3"
+        :loading="loadingCatalog"
+        @select="selectProblem"
+      />
+    </template>
+    <template v-if="mode !== '专注'">
+      <ColumnRail
+        v-if="detailCollapsed"
+        :x="detailX"
+        :y="workspaceY"
+        :height="middleHeight"
+        :label="showingFavoriteFolders ? collectionLabel : '题目描述'"
+        icon="≡"
+      />
+      <TBox
+        v-else-if="showingFavoriteFolders"
+        :x="detailX"
+        :y="workspaceY"
+        :w="detailWidth"
+        :h="middleHeight"
+        :border="false"
+        :padding="0"
+        :style="uiStyle.panel"
+      >
+        <TText
+          :x="1"
+          :y="1"
+          :w="Math.max(1, detailWidth - 2)"
+          :value="selectedCollection?.name ?? `选择一个${collectionLabel}`"
           :style="THEME.title"
         />
-      </TView>
+        <TText
+          :x="1"
+          :y="3"
+          :w="Math.max(1, detailWidth - 2)"
+          :value="loadingCatalog ? `◐ 加载${collectionLabel}中…` : collectionDescription"
+          :style="loadingCatalog ? THEME.warning : THEME.muted"
+        />
+      </TBox>
+      <ProblemDetail
+        v-else
+        :problem="selectedProblem"
+        :detail="selectedDetail"
+        :x="detailX"
+        :y="workspaceY"
+        :width="detailWidth"
+        :height="middleHeight"
+        :focused="ui.focus === 'detail'"
+        :scroll="ui.detailScroll"
+        :test-status="testStatus"
+        :submission-status="submissionStatus"
+        :favorite-active="favoriteInSelectedFolder"
+        :favorite-writable="selectedFavoriteFolder?.writable ?? false"
+        :loading="loadingDetail"
+        @toggle-favorite="void controller.toggleFavoriteSelected()"
+        @update-scroll="ui.detailScroll = $event"
+      />
     </template>
-    <ColumnRail
-      v-if="detailCollapsed"
-      :x="detailX"
-      :y="workspaceY"
-      :height="middleHeight"
-      :label="showingFavoriteFolders ? collectionLabel : '题目描述'"
-      icon="≡"
-    />
-    <TBox
-      v-else-if="showingFavoriteFolders"
-      :x="detailX"
-      :y="workspaceY"
-      :w="detailWidth"
-      :h="middleHeight"
-      border
-      :title="collectionLabel"
-      :padding="0"
-      :style="ui.focus === 'detail' ? THEME.borderActive : THEME.border"
-    >
-      <TText
-        :x="1"
-        :y="1"
-        :w="Math.max(1, detailWidth - 2)"
-        :value="selectedCollection?.name ?? `选择一个${collectionLabel}`"
-        :style="THEME.title"
-      />
-      <TText
-        :x="1"
-        :y="3"
-        :w="Math.max(1, detailWidth - 2)"
-        :value="loadingCatalog ? `◐ 加载${collectionLabel}中…` : collectionDescription"
-        :style="loadingCatalog ? THEME.warning : THEME.muted"
-      />
-    </TBox>
-    <ProblemDetail
-      v-else
-      :problem="selectedProblem"
-      :detail="selectedDetail"
-      :x="detailX"
-      :y="workspaceY"
-      :width="detailWidth"
-      :height="middleHeight"
-      :focused="ui.focus === 'detail'"
-      :scroll="ui.detailScroll"
-      :source-ready="sourceReady"
-      :test-status="testStatus"
-      :test-result="testResult"
-      :submission-status="submissionStatus"
-      :favorite-active="favoriteInSelectedFolder"
-      :favorite-writable="selectedFavoriteFolder?.writable ?? false"
-      :favorite-folder-name="selectedFavoriteFolder?.name ?? '无收藏夹'"
-      :loading="loadingDetail"
-      @toggle-favorite="void controller.toggleFavoriteSelected()"
-      @update-scroll="ui.detailScroll = $event"
-    />
-    <TText
-      :x="editorX"
-      :y="workspaceY"
-      :w="1"
-      :z-index="3"
-      :h="middleHeight - 1"
-      :value="Array.from({ length: middleHeight - 1 }, () => '│').join('\n')"
-      :style="hoveredDivider === 'width' ? THEME.dividerHover : THEME.border"
-    />
     <ColumnRail
       v-if="editorCollapsed"
       :x="editorX"
@@ -799,30 +962,47 @@ onUnmounted(removeInputHandler)
       :x="editorX"
       :y="workspaceY"
       :width="editorWidth"
-      :height="middleHeight"
+      :height="editorHeight"
+      :language="controller.state.language"
+      :problem="selectedProblem"
+      :snippet="selectedDetail?.snippets?.[controller.state.language] ?? ''"
+      :loading="loadingDetail || loadingCatalog"
       :focused="ui.focus === 'editor'"
     />
     <LogPanel
       :logs="controller.state.logs"
       :test-result="testResult"
-      :x="sideResults ? resultsX : 0"
-      :y="sideResults ? workspaceY : logY"
-      :width="sideResults ? screen.cols - resultsX : screen.cols"
-      :height="sideResults ? middleHeight : logHeight"
+      :x="logX"
+      :y="logY"
+      :width="screen.cols - logX"
+      :height="logHeight"
+      :tab="logTab"
+      :examples="selectedDetail?.exampleTestcases ?? ''"
+      :running="testStatus === 'running'"
       :focused="ui.focus === 'log'"
       :scroll="ui.logScroll"
-      @focus="ui.focus = 'log'"
       @update-scroll="ui.logScroll = $event"
     />
-    <TText
-      :x="detailX"
+    <TBox
+      v-for="split in dividers"
+      :key="split.id"
+      :x="split.x"
       :y="workspaceY"
       :w="1"
+      :h="middleHeight"
+      :border="false"
       :z-index="3"
-      :h="middleHeight - 1"
-      :value="Array.from({ length: middleHeight - 1 }, () => '│').join('\n')"
-      :style="hoveredDivider === 'list' ? THEME.dividerHover : THEME.border"
-    />
+      :style="uiStyle.line"
+    >
+      <TText
+        :x="0"
+        :y="0"
+        :w="1"
+        :h="middleHeight"
+        :value="Array(middleHeight).fill('│').join('\n')"
+        :style="hoveredDivider === split.id ? uiStyle.active : uiStyle.line"
+      />
+    </TBox>
     <TText
       v-if="hoveredDivider && pointer"
       :z-index="5"
@@ -835,57 +1015,21 @@ onUnmounted(removeInputHandler)
             : editorX
           : Math.max(32, Math.min(screen.cols - 1, pointer.x))
       "
-      :y="hoveredDivider !== 'log' ? Math.max(workspaceY, Math.min(logY - 1, pointer.y)) : logY"
+      :y="
+        hoveredDivider !== 'log'
+          ? Math.max(workspaceY, Math.min(workspaceEnd - 1, pointer.y))
+          : logY
+      "
       :value="hoveredDivider === 'log' ? '↕' : '↔'"
       :style="THEME.dividerHover"
     />
-    <TText
-      :x="1"
+    <ActionBar
+      :width="screen.cols"
       :y="footerY"
-      :w="12"
-      value="[ 保存 F2 ]"
-      :style="actionBusy ? THEME.muted : THEME.selected"
-    />
-    <TText
-      :x="15"
-      :y="footerY"
-      :w="12"
-      value="[ 执行 F3 ]"
-      :style="actionBusy ? THEME.muted : THEME.selected"
-    />
-    <TText
-      :x="29"
-      :y="footerY"
-      :w="12"
-      value="[ 提交 F4 ]"
-      :style="actionBusy ? THEME.muted : THEME.selected"
-    />
-    <TText
-      :x="43"
-      :y="footerY"
-      :w="Math.max(1, screen.cols - 44)"
-      :value="actionMessage"
-      :style="THEME.warning"
-    />
-    <TText
-      :x="1"
-      :y="footerY + 1"
-      :w="Math.max(1, screen.cols - 2)"
-      :value="
-        controller.state.lastError
-          ? `${controller.state.lastError.code}: ${controller.state.lastError.message}`
-          : showingFavoriteFolders
-            ? 'F6 切换栏目 · b 收起列表 · ↑↓/jk 选择收藏夹 · Enter 打开 · 拖动分隔线 · 双击窄栏展开'
-            : 'F6 切换栏目 · b 收起列表 · e 编辑 · Micro Ctrl+Q 退出 · 拖动分隔线 · 双击窄栏展开'
-      "
-      :style="controller.state.lastError ? THEME.error : THEME.muted"
-    />
-    <TText
-      :x="1"
-      :y="footerY + 2"
-      :w="Math.max(1, screen.cols - 2)"
-      value="/ 搜索 · o 官方题单 · a 收藏 · c Token登录 · v 页面 · [ ] 目录 · Esc 返回 · f 收藏筛选 · d 难度 · l 日志 · r 刷新 · q 退出"
-      :style="THEME.muted"
+      :message="message"
+      :error="!!controller.state.lastError"
+      :busy="actionBusy"
+      :hidden-list="listCollapsed || mode !== '三栏'"
     />
     <HelpOverlay v-if="ui.helpOpen" :cols="screen.cols" :rows="screen.rows" />
     <SubmitDialog

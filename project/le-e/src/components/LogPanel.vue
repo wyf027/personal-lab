@@ -5,9 +5,12 @@ import { computed, watch } from 'vue'
 
 import type { LogEntry } from '../application/logBuffer'
 import type { ParsedTestResult } from '../domain/operation'
-import { THEME } from '../styles/theme'
+import { THEME, colors, uiStyle } from '../styles/theme'
 
 const props = defineProps<{
+  tab: 'cases' | 'result' | 'logs'
+  examples: string
+  running: boolean
   logs: LogEntry[]
   testResult: ParsedTestResult | null
   x: number
@@ -18,9 +21,9 @@ const props = defineProps<{
   scroll: number
 }>()
 
-const emit = defineEmits<{ focus: []; updateScroll: [value: number] }>()
+const emit = defineEmits<{ updateScroll: [value: number] }>()
 const rows = computed(() => Math.max(1, props.height - 3))
-const failed = computed(() => props.testResult?.outcome === 'failed')
+const scrollFromTop = computed(() => props.tab !== 'logs')
 watch(
   () => props.testResult,
   () => emit('updateScroll', 0),
@@ -57,7 +60,19 @@ const displayRows = computed(() => {
     }
   }
   const result = props.testResult
-  if (result?.outcome === 'failed') {
+  if (props.tab === 'cases') {
+    append(props.examples ? '示例输入' : '当前题目暂无示例输入', THEME.muted)
+    if (props.examples) append(props.examples, THEME.normal)
+    return output
+  }
+  if (props.tab === 'result' && result?.outcome !== 'failed') {
+    append(
+      props.running ? '正在运行…' : (result?.message ?? '按 F3 运行当前代码'),
+      result?.outcome === 'passed' ? THEME.success : THEME.muted,
+    )
+    return output
+  }
+  if (props.tab === 'result' && result?.outcome === 'failed') {
     append(`✗ ${result.message}`, THEME.error)
     const fields = result.failedCase
     if (!fields && result.details) append(result.details, THEME.error)
@@ -126,7 +141,7 @@ const displayRows = computed(() => {
 })
 const start = computed(() => {
   const maximum = Math.max(0, displayRows.value.length - rows.value)
-  return failed.value
+  return scrollFromTop.value
     ? Math.min(maximum, Math.max(0, props.scroll))
     : Math.max(0, maximum - Math.max(0, props.scroll))
 })
@@ -138,35 +153,60 @@ watch([() => props.scroll, () => displayRows.value.length, rows], () => {
   )
   if (bounded !== props.scroll) emit('updateScroll', bounded)
 })
-</script>
 
+const tabs = [
+  ['cases', '测试用例'],
+  ['result', '运行结果'],
+  ['logs', '日志'],
+] as const
+</script>
 <template>
   <TBox
     :x="x"
     :y="y"
     :w="width"
     :h="height"
-    border
-    :title="`${focused ? '> ' : ''}${failed ? '测试结果 · ↑↓/jk 滚动' : 'Log'} · ${logs.length}`"
+    :border="false"
     :padding="0"
-    :style="focused ? THEME.borderActive : THEME.border"
-    @click="emit('focus')"
+    :z-index="0"
+    :style="uiStyle.panel"
   >
     <TText
-      v-if="displayRows.length === 0"
-      :x="1"
-      :y="1"
-      value="No command output yet."
-      :style="THEME.muted"
+      :x="0"
+      :y="0"
+      :value="'─'.repeat(width)"
+      :style="{ bg: colors.panel, fg: focused ? colors.mint : colors.line }"
     />
     <TText
-      v-for="(entry, index) in visible"
-      :key="start + index"
-      :x="1"
-      :y="index + 1"
-      :w="Math.max(1, width - 2)"
+      v-for="([id, label], i) in tabs"
+      :key="id"
+      :x="2 + i * 11"
+      :y="1"
+      :value="label"
+      :style="{ bg: colors.panel, fg: height > 2 && tab === id ? colors.mint : colors.muted }"
+    />
+    <TText
+      v-if="width > 32"
+      :x="width - 3"
+      :y="1"
+      :value="height > 2 ? '⌄' : '⌃'"
+      :style="{ bg: colors.panel, fg: colors.muted }"
+    />
+    <TText
+      v-if="height > 2 && !visible.length"
+      :x="2"
+      :y="3"
+      value="暂无日志"
+      :style="{ bg: colors.panel, fg: colors.muted }"
+    />
+    <TText
+      v-for="(entry, i) in visible"
+      :key="i"
+      :x="2"
+      :y="i + 3"
+      :w="Math.max(1, width - 4)"
       :value="entry.text"
-      :style="entry.style"
+      :style="{ ...entry.style, bg: colors.panel }"
     />
   </TBox>
 </template>
