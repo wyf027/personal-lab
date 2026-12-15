@@ -22,6 +22,15 @@ const contentRows = computed(() => Math.max(1, props.height - 1))
 const selectedIndex = computed(() => props.problems.findIndex(({ id }) => id === props.selectedId))
 const start = ref(0)
 defineExpose({
+  hasRowAt(x: number, y: number) {
+    return (
+      !props.loading &&
+      x >= props.x &&
+      x < props.x + props.width - 1 &&
+      y >= props.y &&
+      y < props.y + visible.value.length
+    )
+  },
   scrollBy(delta: number) {
     if (props.loading) return
     start.value = Math.max(
