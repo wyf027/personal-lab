@@ -10,6 +10,7 @@ import type { ErrorCode } from '../domain/errors'
 
 export interface ValidatedSourceFile {
   readonly path: string
+  readonly text?: string
 }
 
 export class SourceFileError extends Error {
@@ -76,9 +77,8 @@ export async function loadSourceFile(
     throw rejectSource('The source file could not be read.', error)
   }
   try {
-    new TextDecoder('utf-8', { fatal: true }).decode(buffer)
+    return { path: realPath, text: new TextDecoder('utf-8', { fatal: true }).decode(buffer) }
   } catch {
     throw rejectSource('The source file must contain valid UTF-8 text.')
   }
-  return { path: realPath }
 }

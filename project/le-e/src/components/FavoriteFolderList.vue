@@ -4,7 +4,7 @@ import stringWidth from 'string-width'
 import { computed, ref, watch } from 'vue'
 
 import type { FavoriteFolder } from '../domain/favorite'
-import { THEME } from '../styles/theme'
+import { THEME, uiStyle } from '../styles/theme'
 import { borderedListContentRows, nextListWindowStart } from './listViewport'
 
 const props = defineProps<{
@@ -44,6 +44,13 @@ watch(
   },
   { immediate: true },
 )
+const emptyText = computed(
+  () =>
+    props.error ||
+    (props.label === '官方题单'
+      ? '暂无匹配题单，按 / 搜索或 r 重试。'
+      : '暂无收藏夹。请确认 LeetCode 已登录。'),
+)
 const visible = computed(() => props.folders.slice(start.value, start.value + contentRows.value))
 
 const clip = (value: string, width: number): string => {
@@ -60,6 +67,7 @@ const rowText = (
   folder: FavoriteFolder & { questionCount?: number; premium?: boolean },
 ): string => {
   const marker = folder.slug === props.selectedSlug ? '>' : ' '
+  if (props.width < 20) return clip(folder.name, props.width - 3)
   const suffix = `${folder.questionCount ?? folder.questions.length} 题${folder.premium ? ' · 会员' : folder.writable ? '' : ' · 只读'}`
   const nameWidth = Math.max(4, props.width - 4 - stringWidth(marker) - stringWidth(suffix))
   const name = clip(folder.name, nameWidth)
@@ -73,10 +81,10 @@ const rowText = (
     :y="y"
     :w="width"
     :h="height"
-    border
+    :border="false"
     :title="`${focused ? '> ' : ''}${label ?? '收藏夹'} · ${folders.length}`"
     :padding="0"
-    :style="focused ? THEME.borderActive : THEME.border"
+    :style="uiStyle.list"
   >
     <TText
       v-if="loading"
@@ -85,16 +93,7 @@ const rowText = (
       :value="`◐ 加载${label ?? '收藏夹'}中…`"
       :style="THEME.warning"
     />
-    <TText
-      v-else-if="folders.length === 0"
-      :x="1"
-      :y="1"
-      :value="
-        error ||
-          (label ? '暂无匹配题单，按 / 搜索或 r 重试。' : '暂无收藏夹。请确认 LeetCode 已登录。')
-      "
-      :style="THEME.muted"
-    />
+    <TText v-else-if="folders.length === 0" :x="1" :y="1" :value="emptyText" :style="THEME.muted" />
     <TView
       v-for="(folder, index) in visible"
       v-show="!loading"
@@ -110,7 +109,7 @@ const rowText = (
         :y="0"
         :w="Math.max(1, width - 2)"
         :value="rowText(folder)"
-        :style="folder.slug === selectedSlug ? THEME.selected : THEME.normal"
+        :style="folder.slug === selectedSlug ? uiStyle.tab : uiStyle.list"
       />
     </TView>
   </TBox>

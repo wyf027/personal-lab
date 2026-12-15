@@ -25,7 +25,11 @@ export interface DailyProblem {
   readonly slug?: string
 }
 
-export interface ProblemDetail {
+export interface ProblemExamples {
+  readonly snippets?: Readonly<Record<string, string>>
+  readonly exampleTestcases?: string
+}
+export interface ProblemDetail extends ProblemExamples {
   readonly id: number
   readonly slug?: string
   readonly title: string

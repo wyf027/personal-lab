@@ -50,3 +50,27 @@ describe('ChineseProblemCatalog daily problem', () => {
     await expect(catalog.loadDailyProblem()).resolves.toBeNull()
   })
 })
+
+it('loads supported editor templates and example inputs with the statement', async () => {
+  const question = {
+    titleSlug: 'two-sum',
+    title: 'Two Sum',
+    translatedTitle: '两数之和',
+    translatedContent: '<p>求<strong>和 </strong>为目标值</p>',
+    codeSnippets: [
+      { langSlug: 'javascript', code: 'function twoSum() {}' },
+      { langSlug: 'unknown', code: 'ignore' },
+    ],
+    exampleTestcases: '[1,2]\n3',
+  }
+  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: { question } }))
+  const catalog = createChineseProblemCatalog({ fetchImpl })
+  await expect(catalog.loadDetail('two-sum')).resolves.toMatchObject({
+    statement: '求**和** 为目标值',
+    snippets: { javascript: 'function twoSum() {}' },
+    exampleTestcases: '[1,2]\n3',
+  })
+  const { query } = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))
+  expect(query).toContain('codeSnippets')
+  expect(query).toContain('exampleTestcases')
+})

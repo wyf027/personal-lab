@@ -15,9 +15,8 @@ import type {
 } from '@simon_he/vue-tui/markdown'
 import { computed, shallowRef, ref, watch, onUnmounted } from 'vue'
 
-import type { ParsedTestResult } from '../domain/operation'
 import type { ProblemDetail as ProblemDetailModel, ProblemSummary } from '../domain/problem'
-import { THEME } from '../styles/theme'
+import { THEME, colors, uiStyle } from '../styles/theme'
 import { renderTerminalImageBlocks } from '../infrastructure/terminalImageBlocks'
 
 const props = defineProps<{
@@ -29,13 +28,10 @@ const props = defineProps<{
   height: number
   focused: boolean
   scroll: number
-  sourceReady: boolean
   testStatus: string
-  testResult: ParsedTestResult | null
   submissionStatus: string
   favoriteActive: boolean
   favoriteWritable: boolean
-  favoriteFolderName: string
   loading: boolean
 }>()
 
@@ -110,35 +106,51 @@ const resizeBlockImages = (block: TuiMarkdownBlock, maximumWidth: number): TuiMa
 }
 
 const heading = computed(() => {
-  if (props.loading) return '◐ 加载题目和图片中…'
-  if (props.problem === null) return 'Select a problem.'
-  const source = props.sourceReady ? 'source ready' : 'press e to prepare source'
-  const title = props.detail?.localizedTitle ?? props.problem.localizedTitle ?? props.problem.title
-  return `[${props.problem.frontendId ?? props.problem.id}] ${title} · ${props.problem.difficulty} · ${source}`
+  if (!props.problem) return props.loading ? '加载中…' : '选择题目'
+  return (
+    (props.problem.frontendId ?? props.problem.id) +
+    '. ' +
+    (props.detail?.localizedTitle ?? props.problem.localizedTitle ?? props.problem.title)
+  )
 })
-
-const statement = computed(() => {
-  if (props.loading) return '正在获取题面并准备终端图片画布。'
-  if (props.problem === null) return 'Use ↑/↓ or j/k to select a problem.'
-  if (props.detail === null) return 'Press Enter to load the problem statement.'
-  return props.detail.statement || 'The CLI returned an empty problem statement.'
-})
-
-const failedCase = computed(() => {
-  const result = props.testResult
-  if (result?.outcome !== 'failed') return ''
-  const lines = [`── 未通过的用例 ──`, `结果: ${result.message}`]
-  if (result.failedCase?.input !== undefined) lines.push(`输入: ${result.failedCase.input}`)
-  if (result.failedCase?.actual !== undefined) lines.push(`实际输出: ${result.failedCase.actual}`)
-  if (result.failedCase?.expected !== undefined)
-    lines.push(`期望输出: ${result.failedCase.expected}`)
-  return lines.join('\n')
-})
-
-const content = computed(() =>
-  failedCase.value === '' ? statement.value : `${failedCase.value}\n\n${statement.value}`,
+const level = computed(() =>
+  props.problem ? { Easy: '简单', Medium: '中等', Hard: '困难' }[props.problem.difficulty] : '',
 )
-const markdownWidth = computed(() => Math.max(1, props.width - 3))
+const status = computed(() => {
+  if (props.submissionStatus !== 'idle')
+    return (
+      (
+        {
+          running: '提交中',
+          accepted: '已通过',
+          rejected: '未通过',
+          unknown: '结果未知',
+        } as Record<string, string>
+      )[props.submissionStatus] ?? ''
+    )
+  return (
+    (
+      { running: '运行中', passed: '运行通过', failed: '未通过', unknown: '结果未知' } as Record<
+        string,
+        string
+      >
+    )[props.testStatus] ?? ''
+  )
+})
+const metadata = computed(() => {
+  if (status.value) return status.value
+  const problem = props.problem
+  if (!problem || problem.acceptance === null) return problem?.slug ?? ''
+  return '通过率 ' + problem.acceptance.toFixed(1) + '%'
+})
+const statement = computed(() => {
+  if (props.loading) return '正在加载题面…'
+  if (!props.problem) return '从题库选择一道题，或按 / 搜索。'
+  if (!props.detail) return '按 Enter 加载题面。'
+  return props.detail.statement || '暂无题目描述。'
+})
+const content = statement
+const markdownWidth = computed(() => Math.max(1, props.width - 5))
 const sourceBlocks = computed(() => {
   const maximumWidth = markdownWidth.value
   return buildMarkdownBlocks(content.value, markdownParser).blocks.map((block) =>
@@ -188,54 +200,82 @@ watch(
 onUnmounted(() => {
   imageRenderVersion++
 })
-
-const favoriteLabel = computed(() => {
-  if (!props.favoriteWritable) return `☆ ${props.favoriteFolderName} 为只读收藏夹`
-  return props.favoriteActive
-    ? `★ 已收藏到 ${props.favoriteFolderName} · 点击或按 a 取消`
-    : `☆ 点击或按 a 收藏到 ${props.favoriteFolderName}`
-})
 </script>
-
 <template>
   <TBox
     :x="x"
     :y="y"
     :w="width"
     :h="height"
-    border
-    :title="`${focused ? '> ' : ''}Detail · test ${testStatus} · submit ${submissionStatus}`"
+    :border="false"
     :padding="0"
-    :style="focused ? THEME.borderActive : THEME.border"
+    :z-index="0"
+    :style="uiStyle.panel"
   >
-    <TText :x="1" :y="1" :w="Math.max(1, width - 2)" :value="heading" :style="THEME.title" />
+    <TText
+      :x="2"
+      :y="1"
+      :w="Math.max(1, width - 6)"
+      value="题目描述"
+      :style="{ bg: colors.panel, fg: focused ? colors.mint : colors.text, bold: true }"
+    />
     <TView
-      :x="1"
-      :y="2"
-      :w="Math.max(1, width - 2)"
-      :h="1"
+      v-if="width > 12"
+      :x="width - 5"
+      :y="0"
+      :w="4"
+      :h="3"
       @click="favoriteWritable && emit('toggleFavorite')"
     >
       <TText
-        :x="0"
-        :y="0"
-        :w="Math.max(1, width - 2)"
-        :value="favoriteLabel"
-        :style="favoriteActive ? THEME.warning : THEME.muted"
+        :x="1"
+        :y="1"
+        :value="favoriteActive ? '★' : '☆'"
+        :style="{ bg: colors.panel, fg: colors.gold }"
       />
     </TView>
+    <TText
+      :x="0"
+      :y="2"
+      :value="'─'.repeat(width)"
+      :style="{ bg: colors.panel, fg: colors.line }"
+    />
+    <TText
+      :x="2"
+      :y="4"
+      :w="Math.max(1, width - 4)"
+      :value="heading"
+      :style="{ bg: colors.panel, fg: '#f1f5fa', bold: true }"
+    />
+    <TText
+      :x="2"
+      :y="6"
+      :value="level"
+      :style="{
+        bg: colors.panel,
+        fg: level === '简单' ? colors.mint : level === '中等' ? colors.gold : colors.red,
+      }"
+    />
+    <TText
+      v-if="problem && width > 12"
+      :x="8"
+      :y="6"
+      :w="width - 10"
+      :value="'│  ' + metadata"
+      :style="{ bg: colors.panel, fg: colors.muted }"
+    />
     <!-- vue-tui detects controlled scrolling from the raw camel-case VNode prop names. -->
     <!-- eslint-disable vue/attribute-hyphenation, vue/v-on-event-hyphenation -->
     <TVirtualMarkdown
       :key="`${x}:${y}:${width}:${height}:${documentRevision}`"
-      :x="1"
-      :y="4"
+      :x="2"
+      :y="8"
       :w="markdownWidth"
-      :h="Math.max(1, height - 6)"
+      :h="Math.max(1, height - 9)"
       :content="content"
       :blocks="markdownBlocks"
       :scrollTop="scroll"
-      :style="loading ? THEME.warning : THEME.normal"
+      :style="uiStyle.panel"
       @update:scrollTop="emit('updateScroll', $event)"
     />
     <!-- eslint-enable vue/attribute-hyphenation, vue/v-on-event-hyphenation -->

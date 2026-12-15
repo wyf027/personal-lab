@@ -249,7 +249,10 @@ function htmlTextToMarkdown(html: string): string {
       (_match, level: string) => `\n\n${'#'.repeat(Number(level) + 1)} `,
     )
     .replace(/<\/h[1-6]>/gi, '\n\n')
+    // Keep punctuation at the end of example labels outside Markdown emphasis.
+    .replace(/<(?:strong|b)\b[^>]*>([^<>]+?)[：:]<\/(?:strong|b)>/gi, '$1： ')
     .replace(/<(?:strong|b)\b[^>]*>/gi, '**')
+    .replace(/(\s|&nbsp;)+<\/(?:strong|b)>/gi, '** ')
     .replace(/<\/(?:strong|b)>/gi, '**')
     .replace(/<(?:em|i)\b[^>]*>/gi, '*')
     .replace(/<\/(?:em|i)>/gi, '*')

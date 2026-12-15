@@ -1,89 +1,72 @@
 <script setup lang="ts">
 import { TBox, TText, TView } from '@simon_he/vue-tui'
-import stringWidth from 'string-width'
-import { computed } from 'vue'
-
 import type { AppControllerState } from '../application/createAppController'
-import { THEME } from '../styles/theme'
-import { LANGUAGES } from '../config/languages'
+import type { LayoutMode } from '../application/workspaceColumns'
+import { colors, uiStyle } from '../styles/theme'
 
-const props = defineProps<{
-  state: AppControllerState
-  width: number
-  focused: boolean
-  searchMode: boolean
-  searchDraft: string
+defineProps<{ state: AppControllerState; width: number; mode: LayoutMode; loginLabel: string }>()
+const emit = defineEmits<{
+  navigate: [view: AppControllerState['viewMode']]
+  layout: [mode: LayoutMode]
+  openDaily: []
 }>()
-
-const emit = defineEmits<{ openDaily: [] }>()
-
-const statusText = (): string => {
-  if (props.state.activeOperation !== null) return `Running ${props.state.activeOperation}`
-  if (props.state.phase === 'error') return 'Error'
-  if (props.state.stale) return 'Ready · stale data'
-  return props.state.phase === 'ready' ? 'Ready' : 'Starting'
-}
-
-const favoriteFolderName = (): string =>
-  props.state.favoriteFolders.find(({ slug }) => slug === props.state.selectedFavoriteFolderSlug)
-    ?.name ?? '无'
-
-const clip = (value: string, width: number): string => {
-  if (stringWidth(value) <= width) return value
-  let output = ''
-  for (const character of value) {
-    if (stringWidth(`${output}${character}…`) > width) break
-    output += character
-  }
-  return `${output}…`
-}
-
-const dailyClickable = computed(
-  () => !props.state.dailyLoading && !props.state.dailyError && props.state.dailyProblem !== null,
-)
-
-const dailyProblemText = (): string => {
-  if (props.state.dailyLoading) return '每日一题: 加载中…'
-  if (props.state.dailyError) return `每日一题: ${props.state.dailyError}`
-  const daily = props.state.dailyProblem
-  return daily === null
-    ? '每日一题: 暂无数据'
-    : `每日一题: #${daily.frontendId} ${daily.localizedTitle ?? daily.title} · 点击查看`
-}
+const tabs = [
+  ['all', '题库'],
+  ['favorites', '收藏'],
+  ['official', '题单'],
+] as const
+const layouts = ['三栏', '双栏', '专注'] as const
 </script>
-
 <template>
   <TBox
     :x="0"
     :y="0"
     :w="width"
-    :h="4"
-    border
-    :title="`le-e · LeetCode ${state.cliVersion ?? '…'} · ${LANGUAGES.find(({ value }) => value === state.language)?.label ?? state.language} [g 切换语言] · ${state.viewMode === 'all' ? '题库' : state.viewMode === 'official' ? '官方题单' : '我的收藏'}`"
+    :h="3"
+    :border="false"
     :padding="0"
-    :style="focused ? THEME.borderActive : THEME.border"
-    :title-style="THEME.title"
+    :z-index="0"
+    :style="uiStyle.bar"
   >
-    <TText
-      :x="1"
-      :y="0"
-      :w="Math.max(1, width - 2)"
-      :value="`${focused ? '>' : ' '} 搜索 [/]: ${searchMode ? `${searchDraft}▏  Enter 确认 · Esc 取消` : state.filters.query || '题号 / 题目名'}   难度: ${state.filters.difficulty}   收藏夹: ${favoriteFolderName()}   状态: ${statusText()}`"
-    />
+    <TText :x="2" :y="1" value="❯_ le-e" :style="uiStyle.brand" />
+    <TText :x="11" :y="1" value="│" :style="{ fg: colors.line, bg: colors.bar }" />
     <TView
-      :x="1"
-      :y="1"
-      :w="Math.max(1, width - 2)"
-      :h="1"
-      @click="dailyClickable && emit('openDaily')"
+      v-for="([key, label], i) in tabs"
+      :key="key"
+      :x="13 + i * 8"
+      :y="0"
+      :w="8"
+      :h="3"
+      @click="emit('navigate', key)"
+    >
+      <TText
+        :x="2"
+        :y="1"
+        :value="label"
+        :style="state.viewMode === key ? uiStyle.brand : uiStyle.bar"
+      />
+      <TText v-if="state.viewMode === key" :x="1" :y="2" value="▁▁▁▁▁▁" :style="uiStyle.brand" />
+    </TView>
+    <TView :x="38" :y="0" :w="12" :h="3" @click="emit('openDaily')">
+      <TText :x="0" :y="1" value="◷ 每日一题" :style="{ fg: colors.gold, bg: colors.bar }" />
+    </TView>
+    <TView
+      v-for="(label, i) in layouts"
+      :key="label"
+      :x="width - 43 + i * 8"
+      :y="0"
+      :w="8"
+      :h="3"
+      @click="emit('layout', label)"
     >
       <TText
         :x="0"
-        :y="0"
-        :w="Math.max(1, width - 2)"
-        :value="clip(dailyProblemText(), Math.max(1, width - 2))"
-        :style="dailyClickable ? THEME.title : state.dailyError ? THEME.warning : THEME.muted"
+        :y="1"
+        :value="'  ' + label + '  '"
+        :style="mode === label ? uiStyle.tab : { bg: colors.base, fg: colors.muted }"
       />
     </TView>
+    <TText :x="width - 18" :y="1" value="│" :style="{ fg: colors.line, bg: colors.bar }" />
+    <TText :x="width - 15" :y="1" :value="loginLabel" :style="uiStyle.bar" />
   </TBox>
 </template>

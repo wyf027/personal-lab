@@ -27,3 +27,30 @@ export const THEME = {
     string: { fg: '#c3e88d' },
   },
 } as const
+
+// Explicit backgrounds keep the workspace consistent across terminal profiles.
+export const colors = {
+  base: '#101419',
+  list: '#12171e',
+  panel: '#13191f',
+  bar: '#1a2129',
+  line: '#35414c',
+  text: '#d8e1ec',
+  muted: '#92a0b0',
+  mint: '#5ee1bc',
+  gold: '#efbb73',
+  red: '#fa858d',
+  blue: '#91bffa',
+  selected: '#193632',
+} as const
+export const uiStyle = {
+  bar: { bg: colors.bar, fg: colors.muted },
+  brand: { bg: colors.bar, fg: colors.mint, bold: true },
+  tab: { bg: colors.selected, fg: colors.mint, bold: true },
+  list: { bg: colors.list, fg: colors.text },
+  panel: { bg: colors.panel, fg: colors.text },
+  base: { bg: colors.base, fg: colors.text },
+  line: { bg: colors.base, fg: colors.line },
+  active: { bg: colors.base, fg: colors.mint },
+  run: { bg: colors.mint, fg: '#102b26', bold: true },
+} as const

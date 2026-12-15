@@ -6,7 +6,7 @@ import {
 } from '@simon_he/vue-tui/cli'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { reactive, watch } from 'vue'
+import { reactive } from 'vue'
 
 import App from './App.vue'
 import { createAppController } from './application/createAppController'
@@ -35,7 +35,7 @@ export function runTerminalApp(options: RunTerminalAppOptions = {}): void {
     cols: process.stdout.columns ?? 100,
     rows: process.stdout.rows ?? 28,
   })
-  const inputBus = createTerminalInputBus()
+  const inputBus = createTerminalInputBus((event): boolean => app.events.dispatch(event))
   const editor = createEmbeddedMicro(options.editorCommand ?? options.vimCommand)
   const sessionTokens = createSessionTokenStore()
   const controller = createAppController({
@@ -127,12 +127,7 @@ export function runTerminalApp(options: RunTerminalAppOptions = {}): void {
     createDriver() {
       process.stdin.ref()
       return createStdinDriver({
-        dispatch(event) {
-          const handled = inputBus.dispatch(event)
-          const prevented = handled || app.events.dispatch(event)
-          queueMicrotask(() => lifecycle.forceRender())
-          return prevented
-        },
+        dispatch: inputBus.dispatch,
         enableMouse: true,
         enableMouseMotion: true,
         onExit: requestExit,
@@ -153,21 +148,9 @@ export function runTerminalApp(options: RunTerminalAppOptions = {}): void {
     },
   })
 
-  watch(
-    () => editor.state.revision,
-    () => queueMicrotask(() => lifecycle.forceRender()),
-  )
-
-  watch(
-    controller.state,
-    () => {
-      queueMicrotask(() => lifecycle.forceRender())
-    },
-    { deep: true, flush: 'post' },
-  )
-
+  // The stdout renderer subscribes to terminal commits and repaints only dirty rows.
   lifecycle.mount()
-  void controller.start().finally(() => lifecycle.forceRender())
+  void controller.start()
 }
 
 const entryPath = process.argv[1]
