@@ -18,7 +18,7 @@ import type {
   LeetCodeGateway,
 } from '../infrastructure/leetcodeGateway'
 import type { AccountFavoritesGateway } from '../infrastructure/accountFavoritesGateway'
-import { OfficialStudyPlanAccessError } from '../infrastructure/officialStudyPlans'
+import { studyPlanTree, type StudyPlanRow } from './studyPlanTree'
 import type {
   OfficialStudyPlan,
   createOfficialStudyPlansGateway,
@@ -86,7 +86,8 @@ export interface AppController {
   start(): Promise<boolean>
   refresh(): Promise<boolean>
   visibleProblems(): ProblemSummary[]
-  visibleOfficialPlans(): OfficialStudyPlan[]
+  visibleOfficialPlans(): StudyPlanRow[]
+  navigatePlanTree(expand: boolean): void
   showOfficialPlans(): Promise<boolean>
   openOfficialPlan(slug?: string): Promise<boolean>
   setQuery(query: string): void
@@ -190,7 +191,7 @@ export function createAppController({
   let activeRefreshAbortController: AbortController | null = null
   let pendingDetailLoad: (() => void) | undefined
   let officialAbort: AbortController | null = null
-  const loadedPlans = new Set<string>()
+  const collapsedCatalogs = reactive(new Set<string>())
   let officialQuery = ''
 
   const addLog = (
@@ -251,12 +252,12 @@ export function createAppController({
   const selectedFavoriteFolder = (): FavoriteFolder | undefined =>
     state.favoriteFolders.find(({ slug }) => slug === state.selectedFavoriteFolderSlug)
 
-  const visibleOfficialPlans = (): OfficialStudyPlan[] => {
-    const query = state.filters.query.normalize('NFKC').toLowerCase().trim()
-    return state.officialPlans.filter((plan) =>
-      `${plan.name} ${plan.slug}`.normalize('NFKC').toLowerCase().includes(query),
+  const visibleOfficialPlans = () =>
+    studyPlanTree(
+      state.officialPlans,
+      state.favoritePage === 'folders' ? state.filters.query : officialQuery,
+      collapsedCatalogs,
     )
-  }
 
   const replaceFavoriteFolders = (folders: readonly FavoriteFolder[]): void => {
     const selectedStillExists = folders.some(
@@ -325,12 +326,16 @@ export function createAppController({
     officialAbort = abort
     state.officialError = null
     try {
-      state.officialPlans = [...(await officialGateway.list(abort.signal))]
+      const results = await officialGateway.list(abort.signal)
       if (abort.signal.aborted) return false
-      loadedPlans.clear()
-      const plans = visibleOfficialPlans()
-      state.selectedOfficialPlanSlug =
-        plans.find((p) => p.slug === state.selectedOfficialPlanSlug)?.slug ?? plans[0]?.slug ?? null
+      state.officialPlans = [...results]
+      const rows = visibleOfficialPlans()
+      if (!rows.some((row) => row.slug === state.selectedOfficialPlanSlug)) {
+        state.selectedOfficialPlanSlug = rows[0]?.slug ?? null
+        state.favoritePage = 'folders'
+        state.filters = { ...state.filters, query: officialQuery }
+      }
+      syncSelection()
       return true
     } catch {
       if (!abort.signal.aborted) state.officialError = '官方题单加载失败，按 r 重试。'
@@ -361,58 +366,22 @@ export function createAppController({
       activeEditorAbortController !== null
     )
       return false
-    const index = state.officialPlans.findIndex((p) => p.slug === slug)
-    if (index < 0) return false
+    const row = visibleOfficialPlans().find((item) => item.slug === slug)
+    if (!row) return false
     state.selectedOfficialPlanSlug = slug
     state.officialError = null
-    if (!loadedPlans.has(slug)) {
-      if (!beginOperation('load-plans')) return false
-      const abort = new AbortController()
-      officialAbort = abort
-      state.officialError = null
-      try {
-        const plan = await officialGateway.load(slug, abort.signal)
-        if (abort.signal.aborted) return false
-        state.officialPlans[index] = plan
-        loadedPlans.add(slug)
-      } catch (error) {
-        if (!abort.signal.aborted) {
-          state.officialError =
-            error instanceof OfficialStudyPlanAccessError
-              ? '此题单需要访问权限或已下架，请在力扣网页登录并确认会员权限。'
-              : '题单内容加载失败，请点击题单或按 Enter 重试。'
-          if (state.favoritePage === 'questions') {
-            state.favoritePage = 'folders'
-            state.filters = { ...state.filters, query: officialQuery }
-            syncSelection()
-          }
-        }
-        return false
-      } finally {
-        if (officialAbort === abort) officialAbort = null
-        finishOperation()
-      }
+    if (row.kind === 'catalog') {
+      if (row.expanded) collapsedCatalogs.add(slug)
+      else collapsedCatalogs.delete(slug)
+      return true
     }
-    const selectedPlan = state.officialPlans[index]!
-    if (selectedPlan.questions.length === 0 && selectedPlan.questionCount > 0) {
-      state.officialError = '此题单未公开题目，请在力扣网页登录并确认会员权限。'
-      state.favoritePage = 'folders'
-      syncSelection()
-      return false
-    }
+    const plan = row
     if (state.favoritePage === 'folders') officialQuery = state.filters.query
     state.filters = { ...state.filters, query: '' }
     state.viewMode = 'official'
     state.favoritePage = 'questions'
     state.selectedProblemId = null
     syncSelection()
-    const plan = state.officialPlans[index]!
-    if (plan.questions.length < plan.questionCount) {
-      addLog(
-        `公开可见 ${plan.questions.length}/${plan.questionCount} 道题；其余题目请在力扣网页确认访问权限。`,
-        'warn',
-      )
-    }
     const slugs = new Set(state.problems.map((p) => p.slug))
     const unavailable = plan.questions.filter((q) => !slugs.has(q.slug)).length
     if (unavailable) addLog(`${unavailable} 道题未在当前题库中找到，可能受站点或权限限制。`, 'warn')
@@ -421,9 +390,7 @@ export function createAppController({
 
   const refreshOfficial = async (): Promise<boolean> => {
     if (state.activeOperation !== null || activeEditorAbortController !== null) return false
-    if (state.favoritePage === 'folders') return loadOfficialPlans()
-    loadedPlans.delete(state.selectedOfficialPlanSlug ?? '')
-    return openOfficialPlan()
+    return loadOfficialPlans()
   }
 
   const resolveIdentity = async (id: number, signal?: AbortSignal): Promise<boolean> => {
@@ -878,6 +845,24 @@ export function createAppController({
     refresh: () => (state.viewMode === 'official' ? refreshOfficial() : refresh()),
     visibleProblems,
     visibleOfficialPlans,
+    navigatePlanTree(expand) {
+      if (
+        state.activeOperation ||
+        activeEditorAbortController ||
+        state.viewMode !== 'official' ||
+        state.favoritePage !== 'folders'
+      )
+        return
+      const rows = visibleOfficialPlans()
+      const index = rows.findIndex((row) => row.slug === state.selectedOfficialPlanSlug)
+      const row = rows[index]
+      if (!row) return
+      if (row.kind === 'plan') {
+        if (!expand) state.selectedOfficialPlanSlug = row.parent
+        else void openOfficialPlan(row.slug)
+      } else if (row.expanded !== expand) void openOfficialPlan(row.slug)
+      else if (expand) state.selectedOfficialPlanSlug = rows[index + 1]!.slug
+    },
     showOfficialPlans,
     openOfficialPlan,
     cycleLanguage() {
@@ -895,7 +880,9 @@ export function createAppController({
       state.filters = { ...state.filters, query }
       if (state.viewMode === 'official' && state.favoritePage === 'folders') {
         officialQuery = query
-        state.selectedOfficialPlanSlug = visibleOfficialPlans()[0]?.slug ?? null
+        collapsedCatalogs.clear()
+        const rows = visibleOfficialPlans()
+        state.selectedOfficialPlanSlug = (query ? rows[1] : rows[0])?.slug ?? null
       }
       syncSelection()
     },

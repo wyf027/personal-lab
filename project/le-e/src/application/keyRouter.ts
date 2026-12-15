@@ -266,13 +266,27 @@ export function createKeyRouter(options: KeyRouterOptions): (event: TerminalInpu
       if (key !== null) void controller.handleSubmitDialogKey(key)
       return true
     }
+    if (
+      event.type === 'input' &&
+      event.inputType === 'insertLineBreak' &&
+      (ui.searchMode || controller.state.viewMode === 'official')
+    ) {
+      event = { type: 'keydown', key: 'Enter' }
+    }
     if (ui.searchMode) return routeSearch(event, options)
     if (event.type !== 'keydown') return false
 
     const key = event.key
     const lower = key.toLocaleLowerCase()
     if (key === 'Tab' || key === 'BackTab' || key === 'ISO_Left_Tab') switchMainPane(ui)
-    else if (key === 'ArrowUp' || lower === 'k') {
+    else if (
+      (ui.focus === 'problems' || ui.focus === 'filters') &&
+      controller.state.viewMode === 'official' &&
+      controller.state.favoritePage === 'folders' &&
+      (key === 'ArrowLeft' || key === 'ArrowRight')
+    ) {
+      controller.navigatePlanTree(key === 'ArrowRight')
+    } else if (key === 'ArrowUp' || lower === 'k') {
       const step = key === 'ArrowUp' ? problemMovementStep(controller, ui, event) : 1
       moveFocusedArea(controller, ui, -1, step)
     } else if (key === 'ArrowDown' || lower === 'j') {
@@ -299,8 +313,10 @@ export function createKeyRouter(options: KeyRouterOptions): (event: TerminalInpu
       ui.searchDraft = controller.state.filters.query
     } else if (lower === 'f') controller.toggleStarredOnly()
     else if (lower === 'v') controller.toggleView()
-    else if (lower === 'o') void controller.showOfficialPlans()
-    else if (key === '[') controller.moveFavoriteFolder(-1)
+    else if (lower === 'o') {
+      ui.focus = 'problems'
+      void controller.showOfficialPlans()
+    } else if (key === '[') controller.moveFavoriteFolder(-1)
     else if (key === ']') controller.moveFavoriteFolder(1)
     else if (lower === 'a') void controller.toggleFavoriteSelected()
     else if (lower === 'c') {

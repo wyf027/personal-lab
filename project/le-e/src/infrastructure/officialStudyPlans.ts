@@ -7,6 +7,7 @@ const CATALOGS_QUERY = `
   query OfficialStudyPlanCatalogs {
     studyPlanV2Catalogs {
       slug
+      name
     }
   }
 `
@@ -17,7 +18,6 @@ const PLANS_QUERY = `
       hasMore
       studyPlans {
         slug
-        name
         questionNum
         premiumOnly
       }
@@ -25,23 +25,36 @@ const PLANS_QUERY = `
   }
 `
 
-const PLAN_QUERY = `
-  query OfficialStudyPlan($slug: String!) {
-    studyPlanV2Detail(planSlug: $slug) {
-      slug
-      name
-      questionNum
-      premiumOnly
-      description
-      planSubGroups {
-        questions {
-          title
-          titleSlug
-        }
-      }
-    }
-  }
-`
+// The catalog flag alone does not guarantee all questions are public.
+// Fetch anonymous details in small batches and reuse them when opening a plan.
+async function publicPlans(fetchImpl: typeof fetch, slugs: string[], signal?: AbortSignal) {
+  const variables = Object.fromEntries(slugs.map((slug, i) => ['s' + i, slug]))
+  const args = slugs.map((_, i) => `$s${i}: String!`).join(', ')
+  const fields = slugs
+    .map(
+      (_, i) => `
+    plan${i}: studyPlanV2Detail(planSlug: $s${i}) {
+      slug name questionNum premiumOnly description
+      planSubGroups { questions { title titleSlug } }
+    }`,
+    )
+    .join('\n')
+  const data = await graphql(
+    fetchImpl,
+    `query PublicPlans(${args}) { ${fields} }`,
+    variables,
+    signal,
+  )
+  return slugs.flatMap((slug, i) => {
+    const value = data['plan' + i]
+    if (value === null) return []
+    const plan = planFromDetail(value)
+    if (plan.slug !== slug) return invalidResponse()
+    return !plan.premium && plan.questions.length && plan.questions.length === plan.questionCount
+      ? [plan]
+      : []
+  })
+}
 
 export interface OfficialStudyPlanQuestion {
   readonly title: string
@@ -55,12 +68,11 @@ export interface OfficialStudyPlan {
   readonly questions: readonly OfficialStudyPlanQuestion[]
   readonly questionCount: number
   readonly description?: string
-  readonly premium?: boolean
+  readonly catalog: { slug: string; name: string }
 }
 
 export interface OfficialStudyPlansGateway {
   list(signal?: AbortSignal): Promise<readonly OfficialStudyPlan[]>
-  load(slug: string, signal?: AbortSignal): Promise<OfficialStudyPlan>
 }
 
 export interface CreateOfficialStudyPlansGatewayOptions {
@@ -87,32 +99,7 @@ function invalidResponse(): never {
   throw new Error('Official study plans returned invalid data.')
 }
 
-function planFromList(value: unknown): OfficialStudyPlan {
-  const plan = record(value)
-  if (plan === null) return invalidResponse()
-  const slug = nonEmptyString(plan.slug)
-  const name = nonEmptyString(plan.name)
-  const questionCount = nonNegativeInteger(plan.questionNum)
-  if (
-    slug === null ||
-    !validSlug(slug) ||
-    name === null ||
-    questionCount === null ||
-    typeof plan.premiumOnly !== 'boolean'
-  ) {
-    return invalidResponse()
-  }
-  return {
-    slug,
-    name,
-    writable: false,
-    questions: [],
-    questionCount,
-    premium: plan.premiumOnly,
-  }
-}
-
-function planFromDetail(value: unknown): OfficialStudyPlan {
+function planFromDetail(value: unknown) {
   const plan = record(value)
   if (plan === null) return invalidResponse()
   const slug = nonEmptyString(plan.slug)
@@ -144,13 +131,11 @@ function planFromDetail(value: unknown): OfficialStudyPlan {
       questions.push({ title, slug: questionSlug })
     }
   }
-  // Some plans expose only part of their groups publicly, even without premiumOnly.
-  // Preserve the authoritative total so callers can disclose partial access.
   if (questions.length > questionCount) return invalidResponse()
   return {
     slug,
     name,
-    writable: false,
+    writable: false as const,
     questions,
     questionCount,
     ...(typeof plan.description === 'string' && plan.description !== ''
@@ -226,6 +211,9 @@ export function createOfficialStudyPlansGateway({
         const catalog = record(catalogValue)
         const catalogSlug = catalog === null ? null : nonEmptyString(catalog.slug)
         if (catalogSlug === null || !validSlug(catalogSlug)) return invalidResponse()
+        const catalogName = nonEmptyString(catalog?.name)
+        if (!catalogName) return invalidResponse()
+        const catalogInfo = { slug: catalogSlug, name: catalogName }
         let offset = 0
         for (;;) {
           if (offset >= 10_000) return invalidResponse()
@@ -240,11 +228,27 @@ export function createOfficialStudyPlansGateway({
           if (page === null || !Array.isArray(entries) || typeof page.hasMore !== 'boolean') {
             return invalidResponse()
           }
+          const counts = new Map<string, number>()
           for (const entry of entries) {
-            const plan = planFromList(entry)
-            if (!seen.has(plan.slug)) {
-              seen.add(plan.slug)
-              plans.push(plan)
+            const plan = record(entry)
+            if (!plan || typeof plan.premiumOnly !== 'boolean') return invalidResponse()
+            if (plan.premiumOnly) continue
+            const count = nonNegativeInteger(plan.questionNum)
+            if (count === null) return invalidResponse()
+            if (!count) continue
+            const slug = nonEmptyString(plan.slug)
+            if (!slug || !validSlug(slug)) return invalidResponse()
+            if (!seen.has(slug)) {
+              seen.add(slug)
+              counts.set(slug, count)
+            }
+          }
+          const slugs = [...counts.keys()]
+          for (let i = 0; i < slugs.length; i += 10) {
+            const batch = await publicPlans(fetchImpl, slugs.slice(i, i + 10), signal)
+            for (const plan of batch) {
+              if (plan.questionCount === counts.get(plan.slug))
+                plans.push({ ...plan, catalog: catalogInfo })
             }
           }
           if (!page.hasMore) break
@@ -253,18 +257,6 @@ export function createOfficialStudyPlansGateway({
         }
       }
       return plans
-    },
-    async load(slug, signal) {
-      if (!validSlug(slug)) throw new Error('Official study plan slug is invalid.')
-      const data = await graphql(fetchImpl, PLAN_QUERY, { slug }, signal)
-      if (data.studyPlanV2Detail === null) {
-        throw new OfficialStudyPlanAccessError(
-          'Official study plan requires access or was not found.',
-        )
-      }
-      const plan = planFromDetail(data.studyPlanV2Detail)
-      if (plan.slug !== slug) return invalidResponse()
-      return plan
     },
   }
 }

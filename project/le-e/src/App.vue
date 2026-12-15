@@ -117,28 +117,22 @@ const selectedFavoriteFolder = computed(
 )
 const officialView = computed(() => props.controller.state.viewMode === 'official')
 const collectionLabel = computed(() => (officialView.value ? '官方题单' : '收藏夹'))
-const selectedOfficialPlan = computed(
-  () =>
-    props.controller.state.officialPlans.find(
-      (p) => p.slug === props.controller.state.selectedOfficialPlanSlug,
-    ) ?? null,
+const selectedOfficialRow = computed(() =>
+  props.controller
+    .visibleOfficialPlans()
+    .find((row) => row.slug === props.controller.state.selectedOfficialPlanSlug),
 )
 const selectedCollection = computed(() =>
-  officialView.value
-    ? (props.controller.state.officialPlans.find(
-        (p) => p.slug === props.controller.state.selectedOfficialPlanSlug,
-      ) ?? null)
-    : selectedFavoriteFolder.value,
+  officialView.value ? selectedOfficialRow.value : selectedFavoriteFolder.value,
 )
 const collectionDescription = computed(() => {
   if (officialView.value) {
     if (props.controller.state.officialError) return props.controller.state.officialError
-    const plan = props.controller.state.officialPlans.find(
-      (p) => p.slug === props.controller.state.selectedOfficialPlanSlug,
-    )
-    return plan
-      ? `${plan.questionCount} 道题 · 官方只读题单${plan.premium ? ' · 会员题单' : ''}\n\n${plan.description ?? ''}\n\n点击或 Enter 打开，/ 搜索题单，r 刷新。\n会员题可能需要权限；SQL/Shell 暂不支持 CLI 执行。`
-      : '按 / 搜索官方题单，r 重试加载。'
+    const row = selectedOfficialRow.value
+    if (!row) return '按 / 搜索官方题单，r 重试加载。'
+    if (row.kind === 'catalog')
+      return `${row.count} 个公开题单\n\n点击或 Enter ${row.expanded ? '收起' : '展开'}分类，← 收起，→ 展开。\n按 / 搜索分类或题单。`
+    return `${row.questionCount} 道题 · 公开题单\n\n${row.description ?? ''}\n\n点击或 Enter 打开，← 返回分类，/ 搜索题单，r 刷新。\nSQL / Shell 暂不支持 CLI 执行。`
   }
   const folder = selectedFavoriteFolder.value
   return folder
@@ -148,7 +142,7 @@ const collectionDescription = computed(() => {
 const problemListTitle = computed(() =>
   props.controller.state.viewMode === 'all'
     ? '题库'
-    : `${collectionLabel.value} › ${selectedCollection.value?.name ?? ''}${officialView.value && selectedOfficialPlan.value && selectedOfficialPlan.value.questions.length < selectedOfficialPlan.value.questionCount ? ` · 公开 ${selectedOfficialPlan.value.questions.length}/${selectedOfficialPlan.value.questionCount}` : ''}`,
+    : `${collectionLabel.value} › ${selectedCollection.value?.name ?? ''}`,
 )
 const showingFavoriteFolders = computed(
   () =>
@@ -728,7 +722,11 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
           }
           if (y < workspaceY.value + 3) {
             if (event.type === 'click' && !props.editor?.state.active) {
-              if (listWidth.value >= 18 && x >= listWidth.value - 9)
+              if (
+                !(officialView.value && showingFavoriteFolders.value) &&
+                listWidth.value >= 18 &&
+                x >= listWidth.value - 9
+              )
                 handleInput({ type: 'keydown', key: 'd' })
               else if (props.controller.state.viewMode !== 'all' && !showingFavoriteFolders.value)
                 openBreadcrumbRoot()
@@ -895,7 +893,7 @@ onUnmounted(removeInputHandler)
           :style="{ bg: colors.list, fg: ui.searchMode ? colors.text : colors.muted }"
         />
         <TText
-          v-if="listWidth >= 18"
+          v-if="listWidth >= 18 && !(officialView && showingFavoriteFolders)"
           :x="listWidth - 9"
           :y="1"
           :value="difficulty + ' ⌄'"

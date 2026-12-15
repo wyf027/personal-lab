@@ -3,12 +3,13 @@ import { TBox, TText, TView } from '@simon_he/vue-tui'
 import stringWidth from 'string-width'
 import { computed, ref, watch } from 'vue'
 
+import type { StudyPlanRow } from '../application/studyPlanTree'
 import type { FavoriteFolder } from '../domain/favorite'
-import { THEME, uiStyle } from '../styles/theme'
+import { colors, THEME, uiStyle } from '../styles/theme'
 import { borderedListContentRows, nextListWindowStart } from './listViewport'
 
 const props = defineProps<{
-  folders: (FavoriteFolder & { questionCount?: number; premium?: boolean })[]
+  folders: (FavoriteFolder | StudyPlanRow)[]
   selectedSlug: string | null
   x: number
   y: number
@@ -63,12 +64,19 @@ const clip = (value: string, width: number): string => {
   return `${output}…`
 }
 
-const rowText = (
-  folder: FavoriteFolder & { questionCount?: number; premium?: boolean },
-): string => {
+const rowText = (folder: FavoriteFolder | StudyPlanRow): string => {
+  if ('kind' in folder) {
+    const group = folder.kind === 'catalog'
+    const prefix = group ? (folder.expanded ? '▾ ' : '▸ ') : folder.last ? ' └─ ' : ' ├─ '
+    const suffix =
+      props.width < 20 ? '' : group ? `  ${folder.count}` : `  ${folder.questionCount} 题`
+    const available = Math.max(1, props.width - 2 - stringWidth(prefix + suffix))
+    const name = clip(folder.name, available)
+    return prefix + name + ' '.repeat(Math.max(0, available - stringWidth(name))) + suffix
+  }
   const marker = folder.slug === props.selectedSlug ? '>' : ' '
   if (props.width < 20) return clip(folder.name, props.width - 3)
-  const suffix = `${folder.questionCount ?? folder.questions.length} 题${folder.premium ? ' · 会员' : folder.writable ? '' : ' · 只读'}`
+  const suffix = `${folder.questions.length} 题${folder.writable ? '' : ' · 只读'}`
   const nameWidth = Math.max(4, props.width - 4 - stringWidth(marker) - stringWidth(suffix))
   const name = clip(folder.name, nameWidth)
   return `${marker} ${name}${' '.repeat(Math.max(1, nameWidth - stringWidth(name) + 1))}${suffix}`
@@ -109,7 +117,13 @@ const rowText = (
         :y="0"
         :w="Math.max(1, width - 2)"
         :value="rowText(folder)"
-        :style="folder.slug === selectedSlug ? uiStyle.tab : uiStyle.list"
+        :style="
+          folder.slug === selectedSlug
+            ? uiStyle.tab
+            : 'kind' in folder && folder.kind === 'catalog'
+              ? { ...uiStyle.list, fg: colors.blue, bold: true }
+              : uiStyle.list
+        "
       />
     </TView>
   </TBox>
