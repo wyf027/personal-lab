@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { access, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -36,6 +36,24 @@ for (const candidate of [
   }
 }
 if (!app) throw new Error('未找到 Ghostty.app，请先安装 Ghostty。')
+// An embedded Node can run pnpm but fail macOS library validation for native addons.
+// Probe in a child process before opening Ghostty so failures stay in the calling shell.
+const candidates = [process.execPath, '/opt/homebrew/bin/node', '/usr/local/bin/node']
+const runtime = candidates.find((candidate) => {
+  const check = spawnSync(candidate, ['-e', "require('sharp'); require('node-pty')"], {
+    cwd: root,
+    stdio: 'ignore',
+    timeout: 5000,
+  })
+  return check.status === 0
+})
+if (!runtime) {
+  throw new Error(
+    '找不到能加载 sharp 和 node-pty 的 Node.js。请检查 Node 版本并在 le-e 目录运行 pnpm install。',
+  )
+}
+if (runtime !== process.execPath) console.log(`le-e 将使用 ${runtime} 启动 Ghostty。`)
+
 const child = spawn(
   '/usr/bin/open',
   [
@@ -45,7 +63,11 @@ const child = spawn(
     `--config-file=${join(root, 'config/ghostty-vscode.conf')}`,
     `--working-directory=${root}`,
     '-e',
-    process.execPath,
+    // macOS login may reset the initial directory before starting the command.
+    '/usr/bin/env',
+    '-C',
+    root,
+    runtime,
     entry,
   ],
   { stdio: 'inherit' },
