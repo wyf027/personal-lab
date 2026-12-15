@@ -1,30 +1,26 @@
-# le-e landing
+# le-e 产品页
 
-`le-e-landing` 是 le-e 的静态介绍页，适合直接部署为静态文件。
+[访问产品页](https://le-e.w027.workers.dev/) · [终端应用与安装说明](https://github.com/wyf027/personal-lab/tree/main/project/le-e)
 
-## 本地生成 CSS
+静态页面提供题库、分栏拖动、代码编辑和语言切换演示。示例只存放在当前标签页的内存中，不运行用户代码，不接入力扣账号。安装区从本仓库的 main 分支获取终端应用。
 
-```bash
+## 本地预览
+
+```sh
 corepack pnpm install --frozen-lockfile
-corepack pnpm build:css
+corepack pnpm build
+python3 -m http.server 51628 --directory dist
 ```
 
-将本目录中的 `index.html`、`app.js`、`styles.css` 和 `assets/` 一并部署即可；页面没有运行时 CDN、后端、分析追踪或 Cookie 收集。
+打开 [本地预览](http://localhost:51628/)。修改样式时编辑 `input.css`，构建会生成 `styles.css` 和像素风景 SVG，并将公开文件复制到 `dist/`。
 
-项目源码：[project/le-e](https://github.com/wyf027/leetcode-solu/tree/main/project/le-e)。
+## Cloudflare Workers
 
-## 一行安装入口
+在已授权的 Cloudflare 账户下，从本目录构建并部署静态资源。
 
-页面提供 macOS / Linux 与 Windows 切换、复制和查看脚本链接：
-
-```bash
-curl -fsSL https://wyf027.github.io/le-e/install | bash
+```sh
+corepack pnpm build
+npx wrangler deploy --config wrangler.jsonc
 ```
 
-```powershell
-powershell -c "irm https://wyf027.github.io/le-e/install.ps1 | iex"
-```
-
-脚本由 `wyf027.github.io` 仓库的 `le-e/install`、`le-e/install.ps1` 托管。必须先发布自动补齐依赖版本的脚本，再发布此页面。Windows 入口使用 WSL，不声称原生 Windows 支持；缺少 WSL 时请求管理员安装，并输出重启、首次 Linux 用户初始化和重新运行命令的说明。
-
-安装器在 macOS、Ubuntu / Debian 中检测并安装缺失依赖，从固定源码版本进行本地编译。会在系统包安装前说明权限要求，不收集登录凭据、不绕过 UAC、不自动重启。其他 Linux 发行版给出手动指引。日志区分阶段、成功、需要人工处理和失败；完整安装及 Windows 实机交互未验收。
+项目名为 `le-e`。发布前确认账户有权管理目标 Worker，且仅发布 `dist/` 中的静态文件。

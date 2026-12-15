@@ -1,137 +1,298 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="le-e：将 LeetCode 题库、Micro 编辑器和本地 CLI 留在终端里。" />
-    <title>le-e · LeetCode 终端工作区</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#faf9f2" />
+    <meta
+      name="description"
+      content="le-e 是开源的 LeetCode 终端工作区。浏览中文题面，在 Micro 里写代码，运行测试并确认提交。试用三栏布局，查看安装指南和快捷键。"
+    />
+    <title>le-e · 在终端里刷 LeetCode</title>
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
   </head>
-  <body>
-    <header class="border-b border-line/80">
-      <div class="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-        <a class="flex items-center gap-2 font-mono text-sm font-semibold tracking-tight text-white" href="#top" aria-label="le-e 首页">
-          <span class="grid size-7 place-items-center rounded bg-cyan text-ink">λ</span> le-e
-        </a>
-        <nav class="hidden items-center gap-6 text-sm text-slate-400 md:flex" aria-label="主导航">
-          <a class="hover:text-cyan" href="#features">能力</a>
-          <a class="hover:text-cyan" href="#setup">安装</a>
-          <a class="hover:text-cyan" href="#keys">快捷键</a>
-          <a class="hover:text-cyan" href="#faq">FAQ</a>
+  <body id="top">
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.26c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49.99.11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.94 0-1.31.47-2.39 1.24-3.23-.13-.3-.54-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.25 2.88.12 3.18a4.67 4.67 0 0 1 1.24 3.23c0 4.61-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.22v3.34c0 .32.22.69.83.58A12 12 0 0 0 12 .5Z"
+        />
+      </symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8Z" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="12" height="13" rx="2" />
+        <path d="M15 5V3H3v12h2" />
+      </symbol>
+    </svg>
+    <header class="topbar">
+      <div class="wrap nav">
+        <a class="logo" href="#top"><img src="assets/icon.svg" alt="" width="38" height="38" />le-e</a>
+        <nav aria-label="主导航">
+          <a href="#demo">工作区</a><a href="#keys">快捷键</a><a href="#setup">安装指南</a
+          ><a href="#faq">常见问题</a>
         </nav>
-        <a class="rounded-md border border-cyan/50 px-3 py-2 font-mono text-xs font-semibold text-cyan hover:bg-cyan hover:text-ink" href="https://github.com/wyf027/leetcode-solu/tree/main/project/le-e" target="_blank" rel="noreferrer">查看源码 ↗</a>
+        <a
+          class="github"
+          href="https://github.com/wyf027/personal-lab/tree/main/project/le-e"
+          target="_blank"
+          rel="noopener noreferrer"
+          ><svg><use href="#github" /></svg>GitHub<svg><use href="#external" /></svg
+        ></a>
       </div>
     </header>
-
-    <main id="top">
-      <section class="mx-auto grid max-w-6xl gap-12 px-5 pb-16 pt-20 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:items-center lg:py-28">
-        <div>
-          <p class="eyebrow">Terminal-first · Local-first</p>
-          <h1 class="mt-5 max-w-3xl text-5xl font-semibold tracking-[-.06em] text-white sm:text-6xl lg:text-7xl">把刷题工作区，<br /><span class="text-cyan">留在终端里。</span></h1>
-          <p class="mt-7 max-w-xl text-lg leading-8 text-slate-400">le-e 把题库、题面、Micro 编辑器、运行和提交放在一个本地终端界面。复用你已登录的 clearloop/leetcode-cli，不需要把学习流转交给浏览器标签页。</p>
-          <div class="mt-9 flex flex-wrap gap-3">
-            <a href="#setup" class="rounded-md bg-cyan px-5 py-3 text-sm font-semibold text-ink transition hover:bg-cyan/85">开始安装 <span aria-hidden="true">↓</span></a>
-            <a href="#screenshot" class="rounded-md border border-line px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan/60 hover:text-cyan">看看终端</a>
-          </div>
-          <p class="mt-5 font-mono text-xs text-slate-500">macOS · Node.js · 本地运行 · 非 LeetCode 官方产品</p>
-        </div>
-        <div class="terminal-card relative p-5 sm:p-6">
-          <div class="absolute inset-x-0 top-0 h-px bg-cyan/60"></div>
-          <div class="flex items-center gap-2 border-b border-line pb-4 font-mono text-xs text-slate-500"><span class="size-2 rounded-full bg-rose-400"></span><span class="size-2 rounded-full bg-amber-300"></span><span class="size-2 rounded-full bg-emerald-400"></span><span class="ml-2">le-e — zsh</span></div>
-          <div class="space-y-4 py-6 font-mono text-sm leading-6">
-            <p><span class="text-cyan">$</span> corepack pnpm start</p>
-            <p class="text-slate-400">加载题库、收藏夹与本地源码…</p>
-            <div class="rounded border border-cyan/20 bg-cyan/5 p-4 text-slate-300"><span class="text-cyan">›</span> 两数之和 <span class="ml-3 text-emerald-300">Easy</span><br /><span class="text-slate-500">JavaScript · 运行 · 提交 · Micro</span></div>
-            <p><span class="text-cyan">$</span> <span class="animate-pulse">_</span></p>
+    <main>
+      <section class="hero" aria-labelledby="heading">
+        <div class="intro">
+          <p class="eyebrow"><span></span> 开源终端工具 <i>/</i> v0.1.0</p>
+          <h1 id="heading">在终端里刷 <strong>LeetCode</strong><b aria-hidden="true"></b></h1>
+          <p class="tagline">选题、读题、写代码、运行和提交，<span>一个终端窗口就够了。</span></p>
+          <div class="actions">
+            <a class="btn primary" href="#setup"
+              >快速安装 <svg><use href="#down" /></svg
+            ></a>
+            <a class="btn" href="#demo" id="try"
+              ><svg><use href="#play" /></svg>体验工作区</a
+            >
           </div>
         </div>
-      </section>
-
-      <section id="screenshot" class="border-y border-line bg-[#0d171a]">
-        <div class="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-20">
-          <div class="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div><p class="eyebrow">Development snapshot</p><h2 class="section-title">一块终端，三栏专注。</h2></div>
-            <p class="max-w-sm text-sm leading-6 text-slate-500">此截图来自当前本地开发界面，展示的是开发版本。</p>
-          </div>
-          <a href="./assets/tui.png" target="_blank" rel="noreferrer" class="block overflow-hidden rounded-xl border border-line bg-[#080d0f]">
-            <img src="./assets/tui.png" width="1410" height="874" alt="le-e 终端界面截图：题面、Micro 编辑器与运行日志同屏" class="h-auto w-full" />
-          </a>
-          <p class="mt-4 text-xs leading-5 text-slate-500">原始分辨率截图，点击可打开原图。开发版本包含直接提交、编辑器切换及 <code class="font-mono text-slate-400">F7/F8</code> 快捷键；公开版本同步前，请以仓库 README 的安装与交互说明为准。</p>
-        </div>
-      </section>
-
-      <section id="features" class="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
-        <p class="eyebrow">Workspace, not a wrapper</p><h2 class="section-title">用命令行习惯，把刷题流程连起来。</h2>
-        <div class="mt-12 grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
-          <article class="bg-ink p-6"><p class="font-mono text-cyan">01</p><h3 class="mt-6 text-lg font-semibold text-white">中文题库与收藏</h3><p class="mt-3 text-sm leading-6 text-slate-400">搜索、难度筛选、中文题名与题面。个人收藏和官方题单分开管理。</p></article>
-          <article class="bg-ink p-6"><p class="font-mono text-cyan">02</p><h3 class="mt-6 text-lg font-semibold text-white">官方题单</h3><p class="mt-3 text-sm leading-6 text-slate-400">按需读取热题、面试、算法专题与公司题单；公开可见范围会明确标注。</p></article>
-          <article class="bg-ink p-6"><p class="font-mono text-cyan">03</p><h3 class="mt-6 text-lg font-semibold text-white">内嵌 Micro</h3><p class="mt-3 text-sm leading-6 text-slate-400">在右栏直接编辑；基础补全、保存回执和独立临时配置不改动你的全局 Micro。</p></article>
-          <article class="bg-ink p-6"><p class="font-mono text-cyan">04</p><h3 class="mt-6 text-lg font-semibold text-white">多语言与运行</h3><p class="mt-3 text-sm leading-6 text-slate-400">JavaScript、Python 3、Java、C++。执行后保留失败用例的输入、输出与期望值。</p></article>
-          <article class="bg-ink p-6"><p class="font-mono text-cyan">05</p><h3 class="mt-6 text-lg font-semibold text-white">测试与提交</h3><p class="mt-3 text-sm leading-6 text-slate-400">先保存再执行。开发版本可从底部操作区直接提交；稳定交互以 README 为准。</p></article>
-          <article class="bg-ink p-6"><p class="font-mono text-cyan">06</p><h3 class="mt-6 text-lg font-semibold text-white">可调工作区</h3><p class="mt-3 text-sm leading-6 text-slate-400">列表、题面、编辑器三栏同屏；两条竖向分隔线和日志横线均可拖动调整。</p></article>
-        </div>
-      </section>
-
-      <section id="setup" class="border-y border-line bg-panel/50">
-        <div class="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,.78fr)_minmax(0,1.22fr)] lg:py-28">
-          <div class="min-w-0"><p class="eyebrow">Get set up</p><h2 class="section-title">一行安装，回到终端。</h2><p class="copy">选择你的系统，复制安装命令。脚本会检测并补齐缺少的依赖，再下载固定版本源码并在本地编译；不会收集 Cookie。终端会逐步展示安装进度，遇到权限授权或重启要求会明确提示下一步，不会自动重启。</p>
-            <dl class="mt-8 space-y-4 text-sm"><div class="border-l border-cyan pl-4"><dt class="font-semibold text-white">Node.js</dt><dd class="mt-1 text-slate-400">支持 <code class="font-mono">^22.12.0 || &gt;=24.0.0</code>；从 <a class="text-cyan hover:underline" href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">Node.js 官方下载页</a>安装。</dd></div><div class="border-l border-cyan pl-4"><dt class="font-semibold text-white">包管理</dt><dd class="mt-1 text-slate-400">Corepack 与 pnpm 11.15.1。若系统没有 Corepack，先执行 <code class="font-mono">npm install -g corepack</code>，再执行 <code class="font-mono">corepack enable</code>；细节见 <a class="text-cyan hover:underline" href="https://nodejs.org/api/corepack.html" target="_blank" rel="noreferrer">Node.js Corepack 文档</a>。</dd></div><div class="border-l border-cyan pl-4"><dt class="font-semibold text-white">本地工具</dt><dd class="mt-1 text-slate-400">clearloop/leetcode-cli、Micro；<code class="font-mono">setup:account</code> 会调用 Cargo 编译 Rust 助手。完成后在浏览器登录，参见<a class="text-cyan hover:underline" href="#login">本地 Cookie 登录步骤</a>。</dd></div></dl>
-          </div>
-          <div class="min-w-0 space-y-3">
-            <div class="terminal-card p-5">
-              <div class="flex flex-wrap gap-3" role="tablist" aria-label="安装系统">
-                <button id="install-unix-tab" class="copy-button" type="button" role="tab" aria-selected="true" aria-controls="install-unix" data-install-tab="unix">macOS / Linux</button>
-                <button id="install-windows-tab" class="copy-button" type="button" role="tab" aria-selected="false" aria-controls="install-windows" tabindex="-1" data-install-tab="windows">Windows</button>
-              </div>
-              <div id="install-unix" class="mt-5" role="tabpanel" aria-labelledby="install-unix-tab">
-                <div class="command"><code>curl -fsSL https://wyf027.github.io/le-e/install | bash</code><button class="copy-button" type="button" data-copy="curl -fsSL https://wyf027.github.io/le-e/install | bash" aria-label="复制 macOS 或 Linux 安装命令">复制</button></div>
-                <p class="mt-3 text-sm text-slate-400">macOS、Ubuntu / Debian 自动补齐依赖，可能请求系统安装权限。其他 Linux 发行版会提示手动处理。首次编译需要网络和时间；完成后按日志中的命令启动。</p>
-                <p class="mt-3 text-sm text-slate-400">下载命令本身需要 curl。精简版 Ubuntu / Debian 如果提示找不到 curl，请先执行 <code>sudo apt-get update &amp;&amp; sudo apt-get install -y curl ca-certificates</code>，再运行上方命令。</p>
-                <a class="mt-3 text-sm text-cyan hover:underline" href="https://wyf027.github.io/le-e/install" target="_blank" rel="noreferrer">查看安装脚本 ↗</a>
-              </div>
-              <div id="install-windows" class="mt-5" role="tabpanel" aria-labelledby="install-windows-tab" hidden>
-                <div class="command"><code>powershell -c "irm https://wyf027.github.io/le-e/install.ps1 | iex"</code><button class="copy-button" type="button" data-copy="powershell -c &quot;irm https://wyf027.github.io/le-e/install.ps1 | iex&quot;" aria-label="复制 Windows PowerShell 安装命令">复制</button></div>
-                <p class="mt-3 text-sm text-slate-400">Windows 通过 WSL 运行。脚本检测 WSL，缺少时引导管理员授权安装；需要重启或创建 Linux 用户时，会醒目显示操作说明。完成后重新运行同一命令，继续安装依赖和 le-e。<a class="text-cyan hover:underline" href="https://learn.microsoft.com/windows/wsl/install" target="_blank" rel="noreferrer">WSL 说明 ↗</a> 完整交互尚未在 Windows 实机验收。</p>
-                <a class="mt-3 text-sm text-cyan hover:underline" href="https://wyf027.github.io/le-e/install.ps1" target="_blank" rel="noreferrer">查看 PowerShell 脚本 ↗</a>
-              </div>
+        <div class="land" aria-hidden="true"></div>
+        <div class="preview wrap" id="demo">
+          <div class="window" id="window" aria-label="le-e 交互演示">
+            <div class="bar">
+              <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+              <span>le-e · 终端工作区</span
+              ><button id="zoom" aria-label="放大工作区" title="放大工作区">
+                <svg><use href="#expand" /></svg>
+              </button>
             </div>
+            <div class="tools">
+              <span class="term-logo">❯_ le-e</span>
+              <div class="choices" id="tabs">
+                <button aria-pressed="true">题库</button><button>收藏</button><button>题单</button>
+              </div>
+              <button id="today">◷ 每日一题</button>
+              <div class="choices" id="layouts">
+                <button aria-pressed="true">三栏</button><button>双栏</button><button>专注</button>
+              </div>
+              <span class="live">交互演示</span>
+            </div>
+            <div class="mini choices" id="mini">
+              <button>题库</button><button aria-pressed="true">题目描述</button><button>代码</button>
+            </div>
+            <div class="panes" id="panes" data-layout="0" data-mobile="1">
+              <section class="catalog" data-rail="题库">
+                <div class="phead">
+                  <label
+                    ><span>/</span
+                    ><input
+                      type="search"
+                      aria-label="搜索示例题目"
+                      placeholder="搜索题目"
+                      id="query" /></label
+                  ><select id="difficulty" aria-label="难度筛选">
+                    <option>全部</option>
+                    <option>简单</option>
+                    <option>中等</option>
+                    <option>困难</option>
+                  </select>
+                </div>
+                <div id="list"></div>
+              </section>
+              <section class="description" data-rail="题目描述">
+                <div class="phead">
+                  题目描述<button id="favorite" title="收藏此题" aria-label="收藏此题">☆</button>
+                </div>
+                <div id="statement"></div>
+              </section>
+              <section class="editor" data-rail="代码">
+                <div class="phead">
+                  <span id="badge">JS</span><span id="file"></span
+                  ><select id="lang" aria-label="编程语言">
+                    <option>JavaScript</option>
+                    <option>Python 3</option>
+                    <option>Java</option>
+                    <option>C++</option>
+                  </select>
+                </div>
+                <div class="editorBody">
+                  <div class="code" aria-hidden="true" id="source"></div>
+                  <textarea
+                    id="edit"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    wrap="off"
+                    aria-label="编辑示例代码"
+                  ></textarea>
+                </div>
+                <div class="status">
+                  <span id="editStatus">点击代码编辑</span><span>UTF-8 · Micro</span>
+                </div>
+                <button id="cases" aria-expanded="false">测试用例 <span>⌃</span></button>
+                <pre id="sample" hidden></pre>
+              </section>
+              <div
+                class="split"
+                role="separator"
+                aria-label="调整题库宽度"
+                aria-orientation="vertical"
+                tabindex="0"
+              ></div>
+              <div
+                class="split"
+                role="separator"
+                aria-label="调整题面与代码宽度"
+                aria-orientation="vertical"
+                tabindex="0"
+              ></div>
+            </div>
+            <div class="footbar">
+              <a href="#keys">? 帮助</a><span>/ 搜索</span><span>g 语言</span><span>e 编辑</span
+              ><button id="reset">↺ 重置演示</button>
+            </div>
+          </div>
+          <p class="hint">
+            <span class="desktop-hint">拖动分隔线调整布局，双击窄栏展开，点击代码即可编辑。</span
+            ><span class="mobile-hint">点击上方标签切换题库、题面和代码。</span
+            >示例仅在当前页面生效，运行和提交请使用终端应用。
+          </p>
+        </div>
+      </section>
+      <div class="content">
+        <section class="block" id="keys">
+          <div>
+            <span class="kicker">01 / KEYBOARD</span>
+            <h2>双手留在键盘上</h2>
+            <p>从题库跳到代码区，用几组快捷键就能完成一次练习。</p>
+          </div>
+          <dl class="keymap">
+            <div>
+              <dt>搜索题号或题名</dt>
+              <dd><kbd>/</kbd></dd>
+            </div>
+            <div>
+              <dt>上下选题</dt>
+              <dd><kbd>j</kbd><kbd>k</kbd></dd>
+            </div>
+            <div>
+              <dt>切换语言</dt>
+              <dd><kbd>g</kbd></dd>
+            </div>
+            <div>
+              <dt>进入编辑</dt>
+              <dd><kbd>e</kbd></dd>
+            </div>
+            <div>
+              <dt>切换栏目</dt>
+              <dd><kbd>F6</kbd></dd>
+            </div>
+            <div>
+              <dt>保存 · 运行 · 提交</dt>
+              <dd><kbd>F2</kbd><kbd>F3</kbd><kbd>F4</kbd></dd>
+            </div>
+          </dl>
+        </section>
+        <section class="block" id="setup">
+          <div>
+            <span class="kicker">02 / INSTALL</span>
+            <h2>打开你的终端</h2>
+            <p>
+              准备好 Git、Node.js 22.12 或 24+、Corepack、Rust 和 Micro，并在本机登录
+              <a href="https://github.com/clearloop/leetcode-cli" target="_blank" rel="noreferrer"
+                >LeetCode CLI</a
+              >。
+            </p>
+            <p>安装会配置编辑器桥接并编译题库助手。Windows 请在 WSL 内运行。</p>
+            <a
+              class="more"
+              href="https://github.com/wyf027/personal-lab/tree/main/project/le-e#安装与启动"
+              target="_blank"
+              rel="noreferrer"
+              >阅读完整说明 <svg><use href="#external" /></svg
+            ></a>
+          </div>
+          <div>
+            <div class="install-tabs choices" id="platform">
+              <button aria-pressed="true">macOS</button><button>Linux / WSL</button>
+            </div>
+            <div class="commands">
+              <div>
+                <span>首次安装</span
+                ><button data-copy="install">
+                  <svg><use href="#copy" /></svg>复制
+                </button>
+              </div>
+              <pre id="install">
+git clone --depth 1 --filter=blob:none --sparse https://github.com/wyf027/personal-lab.git le-e
+cd le-e
+git sparse-checkout set project/le-e
+cd project/le-e
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+corepack pnpm setup:editor
+corepack pnpm setup:account
+corepack pnpm start</pre>
+            </div>
+            <div class="commands">
+              <div>
+                <span id="startTitle">已安装 · 从 le-e 项目目录启动 Ghostty</span
+                ><button data-copy="start">
+                  <svg><use href="#copy" /></svg>复制
+                </button>
+              </div>
+              <pre id="start">corepack pnpm start:ghostty</pre>
+            </div>
+            <span id="feedback" role="status"></span>
+          </div>
+        </section>
+        <section class="block" id="faq">
+          <div>
+            <span class="kicker">03 / FAQ</span>
+            <h2>常见问题</h2>
+          </div>
+          <div class="questions">
             <details>
-              <summary class="cursor-pointer text-sm text-cyan">依赖准备与手动安装</summary>
-            <p class="px-1 text-xs leading-5 text-slate-500">下方是自行管理工具链和源码的手动安装方式。使用上方自动安装命令时，无需逐条执行；脚本会复用兼容的 Node.js，或将 Node.js 24 与缺少的 Corepack 安装到 le-e 用户目录。</p>
-            <div class="command"><code>brew install micro rustup</code><button class="copy-button" data-copy="brew install micro rustup">复制</button></div>
-            <p class="px-1 text-xs leading-5 text-slate-500">已安装 Homebrew 时可先安装 Micro 与 rustup。Homebrew 的 rustup 是 keg-only：下面的 PATH 命令只对当前 shell 生效；持久化配置请参考 <a class="text-cyan hover:underline" href="https://rust-lang.github.io/rustup/installation/" target="_blank" rel="noreferrer">官方 rustup 安装文档</a>。也可直接使用 <a class="text-cyan hover:underline" href="https://rustup.rs/" target="_blank" rel="noreferrer">官方 rustup 安装器</a>。</p>
-            <div class="command"><code>export PATH="$(brew --prefix rustup)/bin:$PATH"</code><button class="copy-button" data-copy="export PATH=&quot;$(brew --prefix rustup)/bin:$PATH&quot;">复制</button></div>
-            <div class="command"><code>rustup default stable</code><button class="copy-button" data-copy="rustup default stable">复制</button></div>
-            <div class="command"><code>npm install -g corepack && corepack enable</code><button class="copy-button" data-copy="npm install -g corepack && corepack enable">复制</button></div>
-            <div class="command"><code>cargo install leetcode-cli --version 0.5.4 --locked</code><button class="copy-button" data-copy="cargo install leetcode-cli --version 0.5.4 --locked">复制</button></div>
-            <div class="command"><code>node --version && cargo --version && micro --version && leetcode --version</code><button class="copy-button" data-copy="node --version && cargo --version && micro --version && leetcode --version">检查</button></div>
-            <div class="command"><code>git clone https://github.com/wyf027/leetcode-solu.git</code><button class="copy-button" data-copy="git clone https://github.com/wyf027/leetcode-solu.git">复制</button></div>
-            <div class="command"><code>cd leetcode-solu/project/le-e</code><button class="copy-button" data-copy="cd leetcode-solu/project/le-e">复制</button></div>
-            <div class="command"><code>corepack pnpm install --frozen-lockfile</code><button class="copy-button" data-copy="corepack pnpm install --frozen-lockfile">复制</button></div>
-            <div class="command"><code>corepack pnpm build</code><button class="copy-button" data-copy="corepack pnpm build">复制</button></div>
-            <div class="command"><code>corepack pnpm setup:editor --apply</code><button class="copy-button" data-copy="corepack pnpm setup:editor --apply">复制</button></div>
-            <div class="command"><code>corepack pnpm setup:account</code><button class="copy-button" data-copy="corepack pnpm setup:account">复制</button></div>
-            <div class="command"><code>corepack pnpm start</code><button class="copy-button" data-copy="corepack pnpm start">复制</button></div>
-            <p class="pt-2 text-xs leading-5 text-slate-500">已完成安装、构建和设置后，日常启动只需 <code class="font-mono text-slate-300">corepack pnpm start</code>。</p>
+              <summary>需要在网页上登录力扣吗？</summary>
+              <p>
+                本页只展示示例，不需要账号。终端应用复用你本机的 CLI
+                登录状态。请勿在演示区粘贴登录信息。
+              </p>
+            </details>
+            <details>
+              <summary>能用哪些语言刷题？</summary>
+              <p>支持 JavaScript、Python 3、Java 和 C++。在终端中按 g 切换语言，再打开相应源码。</p>
+            </details>
+            <details>
+              <summary>怎样给代码区留出更多空间？</summary>
+              <p>
+                可在终端切换双栏或专注布局。也可以拖动分隔线，到最窄时只保留竖排标题，双击标题即可恢复。
+              </p>
+            </details>
+            <details>
+              <summary>点击编辑区外会丢失代码吗？</summary>
+              <p>
+                在 le-e
+                终端里，单击代码外部会先保存再退出编辑。保存失败时会保留编辑现场。运行与提交仍由本机 CLI
+                完成。
+              </p>
             </details>
           </div>
-        </div>
-      </section>
-
-      <section id="keys" class="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
-        <p class="eyebrow">Keyboard first</p><h2 class="section-title">手不离开终端。</h2>
-        <div class="mt-10 grid gap-6 lg:grid-cols-2">
-          <div class="terminal-card p-6"><h3 class="font-semibold text-white">稳定版常用操作</h3><div class="mt-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-4 text-sm"><span><kbd class="key">F2</kbd> <kbd class="key">F3</kbd> <kbd class="key">F4</kbd></span><span class="text-slate-400">保存 / 执行 / 打开提交确认</span><kbd class="key">F6</kbd><span class="text-slate-400">切换栏目；编辑器内保留 Tab</span><kbd class="key">b</kbd><span class="text-slate-400">收起或展开题目列表</span><kbd class="key">g</kbd><span class="text-slate-400">切换编程语言</span><kbd class="key">/</kbd><span class="text-slate-400">搜索题库或官方题单</span><kbd class="key">c</kbd><span class="text-slate-400">打开本地 Cookie 登录弹窗</span></div></div>
-          <div class="terminal-card p-6"><h3 class="font-semibold text-white">开发版本新增</h3><div class="mt-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-4 text-sm"><span><kbd class="key">F7</kbd> <kbd class="key">F8</kbd></span><span class="text-slate-400">上一题 / 下一题</span><span class="font-mono text-cyan">direct submit</span><span class="text-slate-400">当前本地开发 UI 提供直接提交操作</span></div><p class="mt-6 border-t border-line pt-4 text-xs leading-5 text-slate-500">这些能力在公开版本文档同步前不应视为稳定安装承诺。请以仓库 main 分支 README 为准。</p></div>
-        </div>
-      </section>
-
-      <section id="login" class="border-y border-line bg-[#0d171a]"><div class="mx-auto grid max-w-6xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[.8fr_1.2fr] lg:py-28"><div><p class="eyebrow">Local credentials</p><h2 class="section-title">登录只在你的机器上完成。</h2><p class="copy">le-e 复用 CLI 的登录状态。Cookie 不会由本页面收集、上传或追踪；不要在 issue、截图或聊天记录中粘贴真实凭据。</p></div><ol class="space-y-5 border-l border-line pl-6 text-sm leading-6 text-slate-400"><li><span class="mr-2 font-mono text-cyan">01</span>在浏览器打开 <a class="font-medium text-cyan hover:underline" href="https://leetcode.cn" target="_blank" rel="noreferrer">leetcode.cn</a> 并完成自己的登录。</li><li><span class="mr-2 font-mono text-cyan">02</span>打开开发者工具：<strong class="font-medium text-slate-200">Application → Cookies → leetcode.cn</strong>。</li><li><span class="mr-2 font-mono text-cyan">03</span>在本地 le-e 中按 <kbd class="key">c</kbd>，填写 <code class="font-mono text-slate-300">LEETCODE_SESSION</code> 与 <code class="font-mono text-slate-300">csrftoken</code>。使用 <kbd class="key">Tab</kbd> 切换、<kbd class="key">Enter</kbd> 确认。</li></ol></div></section>
-
-      <section id="faq" class="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28"><p class="eyebrow">FAQ</p><h2 class="section-title">知道边界，才能安心使用。</h2><div class="mt-10 divide-y divide-line border-y border-line"><details class="group py-5"><summary class="cursor-pointer list-none font-medium text-white">为什么有些题目不能运行？<span class="float-right text-cyan group-open:rotate-45">+</span></summary><p class="mt-3 max-w-3xl text-sm leading-6 text-slate-400">数据库、Shell 等执行能力受上游 CLI 限制。可浏览题单不代表所有题型都能在本地运行。</p></details><details class="group py-5"><summary class="cursor-pointer list-none font-medium text-white">Micro 是完整的 LSP 编辑器吗？<span class="float-right text-cyan group-open:rotate-45">+</span></summary><p class="mt-3 max-w-3xl text-sm leading-6 text-slate-400">不是。当前提供基础关键字和常用名称补全，没有类型推断、函数签名检查或完整 LSP 能力。</p></details><details class="group py-5"><summary class="cursor-pointer list-none font-medium text-white">题面图片为何显示效果不同？<span class="float-right text-cyan group-open:rotate-45">+</span></summary><p class="mt-3 max-w-3xl text-sm leading-6 text-slate-400">支持图形协议的终端会原生显示图片；Ghostty 等表现更好，Apple Terminal 等会使用彩色字符画布回退，清晰度较低。</p></details></div></section>
+        </section>
+      </div>
     </main>
-    <footer class="border-t border-line"><div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8"><p>le-e 基于 <a class="text-cyan hover:underline" href="https://github.com/clearloop/leetcode-cli" target="_blank" rel="noreferrer">clearloop/leetcode-cli</a> 与 <a class="text-cyan hover:underline" href="https://github.com/Simon-He95/vue-tui" target="_blank" rel="noreferrer">vue-tui</a> 构建。</p><p>本项目与 LeetCode 无官方关联。</p></div></footer>
-    <p id="copy-status" class="sr-only" aria-live="polite"></p>
-    <script src="./app.js"></script>
+    <footer class="wrap">
+      <a class="logo" href="#top"><img src="assets/icon.svg" alt="" width="30" height="30" />le-e</a
+      ><span>独立开源项目，与 LeetCode 官方无隶属关系。</span
+      ><a href="https://github.com/wyf027/personal-lab/issues" rel="noreferrer" target="_blank"
+        >反馈问题 ↗</a
+      >
+    </footer>
   </body>
 </html>

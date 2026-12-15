@@ -5,7 +5,8 @@
   "description": "le-e static landing page",
   "packageManager": "pnpm@11.15.1",
   "scripts": {
-    "build:css": "tailwindcss -i ./input.css -o ./styles.css --minify"
+    "build:css": "tailwindcss -i ./input.css -o ./styles.css --minify",
+    "build": "pnpm build:css && node scripts/build.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.1.13",

@@ -13,7 +13,7 @@
 - [devframe-demo](project/devframe-demo/)
 - [graphql](project/graphql/)
 - [lan-desktop-share](project/lan-desktop-share/)
-- [le-e](project/le-e/)
+- [le-e](project/le-e/) · [产品主页与交互演示](https://le-e.w027.workers.dev/)
 - [le-e-landing](project/le-e-landing/)
 - [mini-react](project/mini-react/)
 - [nodepod-demo](project/nodepod-demo/)
