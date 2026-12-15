@@ -61,7 +61,7 @@ describe('public study plan directory', () => {
     })
     expect(requests[3]).toMatchObject({ offset: 7 })
   })
-  it('collapses categories, opens matching leaves, and restores the selection on return', async () => {
+  it('expands matching plans inline and keeps the directory visible', async () => {
     const plan = {
       catalog,
       slug: 'top-75',
@@ -92,7 +92,15 @@ describe('public study plan directory', () => {
     controller.setQuery('７５')
     expect(names()).toEqual(['面试准备', '精选 75'])
     await controller.openOfficialPlan()
-    expect(controller.state.favoritePage).toBe('questions')
+    expect(controller.state.favoritePage).toBe('folders')
+    expect(names()).toEqual(['面试准备', '精选 75', '两数之和'])
+    controller.navigatePlanTree(true)
+    expect(controller.state.selectedProblemId).toBeNull()
+    expect(controller.visibleOfficialPlans().at(-1)).toMatchObject({
+      kind: 'question',
+      problem: undefined,
+    })
+    controller.navigatePlanTree(false)
     expect(list).toHaveBeenCalledTimes(1)
     controller.closeFavoriteFolder()
     expect(controller.state.selectedOfficialPlanSlug).toBe('top-75')
@@ -101,5 +109,67 @@ describe('public study plan directory', () => {
     expect(names()).toEqual(['专项', 'SQL 入门'])
     controller.setQuery('不存在')
     expect(names()).toEqual([])
+  })
+
+  it('preserves sibling branches and selects the correct occurrence of a shared question', async () => {
+    const base = {
+      catalog,
+      slug: 'a',
+      name: '题单 A',
+      questions: [{ slug: 'two-sum', title: 'Two Sum' }],
+      questionCount: 1,
+      writable: false as const,
+    }
+    const loadDetail = vi.fn(async () => ({
+      ok: true,
+      value: { id: 1, slug: 'two-sum', title: 'Two Sum', statement: '...', fetchedAt: 1 },
+    }))
+    const controller = createAppController({
+      gateway: { loadDetail } as unknown as LeetCodeGateway,
+      officialGateway: { list: async () => [base, { ...base, slug: 'b', name: '题单 B' }] },
+    })
+    controller.state.problems = [
+      {
+        id: 1,
+        slug: 'two-sum',
+        title: 'Two Sum',
+        localizedTitle: '两数之和',
+        difficulty: 'Easy',
+        acceptance: null,
+        solveStatus: 'unsolved',
+        starred: false,
+        identityStatus: 'provisional',
+      },
+    ]
+    await controller.showOfficialPlans()
+    const names = () => controller.visibleOfficialPlans().map((row) => row.name)
+    await controller.openOfficialPlan('a')
+    await controller.openOfficialPlan('b')
+    expect(names()).toEqual(['面试准备', '题单 A', '两数之和', '题单 B', '两数之和'])
+    const rows = controller.visibleOfficialPlans()
+    expect(new Set(rows.map((row) => row.slug)).size).toBe(rows.length)
+    expect(loadDetail).not.toHaveBeenCalled()
+    const second = rows[4]!.slug
+    await controller.openOfficialPlan(second)
+    expect(loadDetail).toHaveBeenCalledTimes(1)
+    expect(controller.state.selectedOfficialPlanSlug).toBe(second)
+    expect(controller.state.selectedProblemId).toBe(1)
+    expect(controller.state.details.get(1)?.slug).toBe('two-sum')
+    expect(names()).toHaveLength(5)
+    controller.closeFavoriteFolder()
+    expect(controller.state.selectedOfficialPlanSlug).toBe('b')
+    expect(controller.state.selectedProblemId).toBeNull()
+    await controller.openOfficialPlan('a')
+    expect(names()).toEqual(['面试准备', '题单 A', '题单 B', '两数之和'])
+    await controller.openOfficialPlan('catalog:prep')
+    expect(names()).toEqual(['面试准备'])
+    await controller.openOfficialPlan('catalog:prep')
+    expect(names()).toEqual(['面试准备', '题单 A', '题单 B', '两数之和'])
+    controller.moveSelection(3)
+    expect(controller.state.selectedProblemId).toBe(1)
+    await controller.openOfficialPlan('b')
+    expect(names()).toEqual(['面试准备', '题单 A', '题单 B'])
+    expect(controller.state.selectedProblemId).toBeNull()
+    expect(await controller.openOfficialPlan(second)).toBe(false)
   })
 })

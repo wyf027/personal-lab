@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 
 import { ERROR_CODES } from '../domain/errors'
 import type { AppError } from '../domain/errors'
@@ -18,7 +18,7 @@ import type {
   LeetCodeGateway,
 } from '../infrastructure/leetcodeGateway'
 import type { AccountFavoritesGateway } from '../infrastructure/accountFavoritesGateway'
-import { studyPlanTree, type StudyPlanRow } from './studyPlanTree'
+import { questionLookup, studyPlanTree, type StudyPlanRow } from './studyPlanTree'
 import type {
   OfficialStudyPlan,
   createOfficialStudyPlansGateway,
@@ -192,6 +192,7 @@ export function createAppController({
   let pendingDetailLoad: (() => void) | undefined
   let officialAbort: AbortController | null = null
   const collapsedCatalogs = reactive(new Set<string>())
+  const expandedPlans = reactive(new Set<string>())
   let officialQuery = ''
 
   const addLog = (
@@ -252,12 +253,26 @@ export function createAppController({
   const selectedFavoriteFolder = (): FavoriteFolder | undefined =>
     state.favoriteFolders.find(({ slug }) => slug === state.selectedFavoriteFolderSlug)
 
-  const visibleOfficialPlans = () =>
+  const lookupQuestion = computed(() =>
+    questionLookup([...state.problems, ...[...state.collisionCandidates.values()].flat()]),
+  )
+  const treeRows = computed(() =>
     studyPlanTree(
       state.officialPlans,
-      state.favoritePage === 'folders' ? state.filters.query : officialQuery,
+      state.filters.query,
       collapsedCatalogs,
-    )
+      expandedPlans,
+      lookupQuestion.value,
+    ),
+  )
+  const visibleOfficialPlans = () => treeRows.value
+  const selectedPlanRow = computed(() =>
+    treeRows.value.find((row) => row.slug === state.selectedOfficialPlanSlug),
+  )
+  const treeProblem = () => {
+    const row = selectedPlanRow.value
+    return row?.kind === 'question' ? row.problem : undefined
+  }
 
   const replaceFavoriteFolders = (folders: readonly FavoriteFolder[]): void => {
     const selectedStillExists = folders.some(
@@ -278,13 +293,13 @@ export function createAppController({
     )
 
   const visibleProblems = (): ProblemSummary[] => {
-    const filtered = filterProblems(state.problems, state.filters)
-    if (state.viewMode === 'all') return filtered
+    if (state.viewMode === 'all') return filterProblems(state.problems, state.filters)
+    if (state.viewMode === 'official') {
+      const problem = treeProblem()
+      return problem ? [problem] : []
+    }
     if (state.favoritePage === 'folders') return []
-    const folder =
-      state.viewMode === 'official'
-        ? state.officialPlans.find(({ slug }) => slug === state.selectedOfficialPlanSlug)
-        : selectedFavoriteFolder()
+    const folder = selectedFavoriteFolder()
     if (folder === undefined) return []
     const favoriteCandidates = filterProblems(
       [...state.problems, ...[...state.collisionCandidates.values()].flat()],
@@ -304,6 +319,12 @@ export function createAppController({
   }
 
   const syncSelection = (): void => {
+    if (state.viewMode === 'official') {
+      const id = treeProblem()?.id ?? null
+      if (state.selectedProblemId !== id) activeDetailAbortController?.abort()
+      state.selectedProblemId = id
+      return
+    }
     if (state.viewMode !== 'all' && state.favoritePage === 'folders') {
       state.selectedProblemId = null
       return
@@ -332,8 +353,6 @@ export function createAppController({
       const rows = visibleOfficialPlans()
       if (!rows.some((row) => row.slug === state.selectedOfficialPlanSlug)) {
         state.selectedOfficialPlanSlug = rows[0]?.slug ?? null
-        state.favoritePage = 'folders'
-        state.filters = { ...state.filters, query: officialQuery }
       }
       syncSelection()
       return true
@@ -356,35 +375,51 @@ export function createAppController({
     return true
   }
 
+  const treeBusy = () =>
+    (state.activeOperation !== null && state.activeOperation !== 'load-detail') ||
+    activeEditorAbortController !== null
+  const focusTreeRow = (slug: string) => {
+    state.selectedOfficialPlanSlug = slug
+    state.officialError = null
+    syncSelection()
+  }
+
   const openOfficialPlan = async (
     slug = state.selectedOfficialPlanSlug ?? undefined,
   ): Promise<boolean> => {
-    if (
-      !slug ||
-      !officialGateway ||
-      state.activeOperation !== null ||
-      activeEditorAbortController !== null
-    )
-      return false
+    if (!slug || state.viewMode !== 'official' || treeBusy()) return false
     const row = visibleOfficialPlans().find((item) => item.slug === slug)
     if (!row) return false
-    state.selectedOfficialPlanSlug = slug
-    state.officialError = null
     if (row.kind === 'catalog') {
       if (row.expanded) collapsedCatalogs.add(slug)
       else collapsedCatalogs.delete(slug)
-      return true
+    } else if (row.kind === 'plan') {
+      if (row.expanded) expandedPlans.delete(slug)
+      else expandedPlans.add(slug)
     }
-    const plan = row
-    if (state.favoritePage === 'folders') officialQuery = state.filters.query
-    state.filters = { ...state.filters, query: '' }
-    state.viewMode = 'official'
-    state.favoritePage = 'questions'
-    state.selectedProblemId = null
-    syncSelection()
-    const slugs = new Set(state.problems.map((p) => p.slug))
-    const unavailable = plan.questions.filter((q) => !slugs.has(q.slug)).length
-    if (unavailable) addLog(`${unavailable} 道题未在当前题库中找到，可能受站点或权限限制。`, 'warn')
+    focusTreeRow(slug)
+    if (row.kind === 'question' && row.problem) {
+      if (state.activeOperation === 'load-detail' && !activeDetailAbortController?.signal.aborted)
+        return true
+      return loadSelectedDetail()
+    }
+    return true
+  }
+
+  const navigatePlanTree = (expand: boolean): boolean => {
+    if (state.viewMode !== 'official' || treeBusy()) return false
+    const row = selectedPlanRow.value
+    if (!row) return false
+    if (row.kind !== 'question' && row.expanded !== expand) {
+      void openOfficialPlan(row.slug)
+    } else if (!expand && row.kind !== 'catalog') {
+      focusTreeRow(row.parent)
+    } else if (expand && row.kind !== 'question') {
+      const rows = visibleOfficialPlans()
+      const first = rows[rows.indexOf(row) + 1]
+      if (!first || first.kind === 'catalog' || first.parent !== row.slug) return false
+      focusTreeRow(first.slug)
+    } else return false
     return true
   }
 
@@ -563,6 +598,7 @@ export function createAppController({
     const id = state.selectedProblemId
     if (id === null) return false
     if (
+      (state.activeOperation === 'load-detail' && activeDetailAbortController?.signal.aborted) ||
       state.activeOperation === 'refresh-list' ||
       state.activeOperation === 'refresh-starred' ||
       state.activeOperation === 'load-daily'
@@ -570,7 +606,8 @@ export function createAppController({
       pendingDetailLoad = () => {
         if (state.selectedProblemId === id) void loadSelectedDetail()
       }
-      addLog('Detail will load after refresh completes.')
+      if (state.activeOperation !== 'load-detail')
+        addLog('Detail will load after refresh completes.')
       return true
     }
     if (!beginOperation('load-detail')) return false
@@ -845,24 +882,7 @@ export function createAppController({
     refresh: () => (state.viewMode === 'official' ? refreshOfficial() : refresh()),
     visibleProblems,
     visibleOfficialPlans,
-    navigatePlanTree(expand) {
-      if (
-        state.activeOperation ||
-        activeEditorAbortController ||
-        state.viewMode !== 'official' ||
-        state.favoritePage !== 'folders'
-      )
-        return
-      const rows = visibleOfficialPlans()
-      const index = rows.findIndex((row) => row.slug === state.selectedOfficialPlanSlug)
-      const row = rows[index]
-      if (!row) return
-      if (row.kind === 'plan') {
-        if (!expand) state.selectedOfficialPlanSlug = row.parent
-        else void openOfficialPlan(row.slug)
-      } else if (row.expanded !== expand) void openOfficialPlan(row.slug)
-      else if (expand) state.selectedOfficialPlanSlug = rows[index + 1]!.slug
-    },
+    navigatePlanTree,
     showOfficialPlans,
     openOfficialPlan,
     cycleLanguage() {
@@ -938,11 +958,7 @@ export function createAppController({
     },
     moveFavoriteFolder(delta) {
       if (state.viewMode === 'official') {
-        if (state.activeOperation !== null || activeEditorAbortController !== null) return
-        if (state.favoritePage === 'questions') {
-          state.favoritePage = 'folders'
-          state.filters = { ...state.filters, query: officialQuery }
-        }
+        if (treeBusy()) return
         const plans = visibleOfficialPlans()
         if (!plans.length) return
         const index = plans.findIndex((p) => p.slug === state.selectedOfficialPlanSlug)
@@ -975,11 +991,11 @@ export function createAppController({
       return true
     },
     closeFavoriteFolder() {
+      if (state.viewMode === 'official') return navigatePlanTree(false)
       if (state.viewMode === 'all' || state.favoritePage !== 'questions') return false
       if (state.activeOperation !== null || activeEditorAbortController !== null) return false
       activeDetailAbortController?.abort()
       state.favoritePage = 'folders'
-      if (state.viewMode === 'official') state.filters = { ...state.filters, query: officialQuery }
       syncSelection()
       return true
     },

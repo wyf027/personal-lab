@@ -40,8 +40,16 @@ defineExpose({
 })
 watch(
   [selectedIndex, contentRows, () => props.folders.length],
-  ([index, rows, length]) => {
-    start.value = nextListWindowStart(start.value, index, rows, length)
+  ([index, rows, length], previous) => {
+    const selected = props.folders[index]
+    // Reveal the first child if a branch was opened on the last visible row.
+    const reveal =
+      rows > 1 &&
+      length > (previous?.[2] ?? length) &&
+      selected &&
+      'expanded' in selected &&
+      selected.expanded
+    start.value = nextListWindowStart(start.value, reveal ? index + 1 : index, rows, length)
   },
   { immediate: true },
 )
@@ -66,12 +74,22 @@ const clip = (value: string, width: number): string => {
 
 const rowText = (folder: FavoriteFolder | StudyPlanRow): string => {
   if ('kind' in folder) {
-    const group = folder.kind === 'catalog'
-    const prefix = group ? (folder.expanded ? '▾ ' : '▸ ') : folder.last ? ' └─ ' : ' ├─ '
-    const suffix =
-      props.width < 20 ? '' : group ? `  ${folder.count}` : `  ${folder.questionCount} 题`
+    let prefix: string
+    let suffix: string
+    let title = folder.name
+    if (folder.kind === 'question') {
+      const problem = folder.problem
+      prefix = ` ${folder.lastPlan ? ' ' : '│'}  ${folder.last ? '└─' : '├─'} `
+      if (problem) title = `${problem.frontendId ?? problem.id} ${title}`
+      suffix = problem ? ' ' + { Easy: '易', Medium: '中', Hard: '难' }[problem.difficulty] : ' —'
+    } else {
+      const branch = folder.kind === 'catalog' ? '' : folder.last ? ' └─' : ' ├─'
+      prefix = branch + (folder.expanded ? '▾ ' : '▸ ')
+      suffix = folder.kind === 'catalog' ? `  ${folder.count}` : `  ${folder.questionCount} 题`
+    }
+    if (props.width < 20) suffix = ''
     const available = Math.max(1, props.width - 2 - stringWidth(prefix + suffix))
-    const name = clip(folder.name, available)
+    const name = clip(title, available)
     return prefix + name + ' '.repeat(Math.max(0, available - stringWidth(name))) + suffix
   }
   const marker = folder.slug === props.selectedSlug ? '>' : ' '

@@ -130,9 +130,10 @@ const collectionDescription = computed(() => {
     if (props.controller.state.officialError) return props.controller.state.officialError
     const row = selectedOfficialRow.value
     if (!row) return '按 / 搜索官方题单，r 重试加载。'
+    if (row.kind === 'question') return '当前题库中未找到这道题，按 ← 返回题单。'
     if (row.kind === 'catalog')
       return `${row.count} 个公开题单\n\n点击或 Enter ${row.expanded ? '收起' : '展开'}分类，← 收起，→ 展开。\n按 / 搜索分类或题单。`
-    return `${row.questionCount} 道题 · 公开题单\n\n${row.description ?? ''}\n\n点击或 Enter 打开，← 返回分类，/ 搜索题单，r 刷新。\nSQL / Shell 暂不支持 CLI 执行。`
+    return `${row.questionCount} 道题 · 公开题单\n\n${row.description ?? ''}\n\n点击或 Enter ${row.expanded ? '收起' : '展开'}题目，← 返回上一级，/ 搜索题单。\nSQL / Shell 暂不支持 CLI 执行。`
   }
   const folder = selectedFavoriteFolder.value
   return folder
@@ -148,6 +149,7 @@ const showingFavoriteFolders = computed(
   () =>
     props.controller.state.viewMode !== 'all' && props.controller.state.favoritePage === 'folders',
 )
+const showingCollectionInfo = computed(() => showingFavoriteFolders.value && !selectedProblem.value)
 const loadingCatalog = computed(
   () =>
     props.controller.state.phase === 'starting' ||
@@ -286,7 +288,7 @@ watch(
   [
     () => props.controller.state.phase,
     () => props.controller.state.selectedProblemId,
-    showingFavoriteFolders,
+    showingCollectionInfo,
   ],
   ([phase, id, folders], _, onCleanup) => {
     if (phase !== 'ready' || id === null || folders) return
@@ -330,14 +332,15 @@ watch(
 )
 
 const openFavoriteFolder = (slug: string): void => {
-  if (props.controller.state.activeOperation !== null || props.editor?.state.active) return
+  if (props.editor?.state.active) return
   if (officialView.value) {
     void props.controller.openOfficialPlan(slug)
     ui.focus = 'problems'
     ui.detailScroll = 0
     return
   }
-  if (!props.controller.openFavoriteFolder(slug)) return
+  if (props.controller.state.activeOperation !== null || !props.controller.openFavoriteFolder(slug))
+    return
   ui.focus = 'problems'
   ui.detailScroll = 0
 }
@@ -487,7 +490,7 @@ watch(loadingDetail, (loading) => {
   if (selectedProblem.value?.id === id && !props.controller.state.lastError) startEditing(position)
 })
 function startEditing(position?: EditorPosition) {
-  if (!selectedProblem.value || showingFavoriteFolders.value) return
+  if (!selectedProblem.value) return
   if (loadingDetail.value) {
     pendingEdit = { id: selectedProblem.value.id, position }
     return
@@ -812,7 +815,7 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
       chooseLog('logs')
       return true
     }
-    if (event.key === 'Enter' && !showingFavoriteFolders.value) columns.expand('detail')
+    if (event.key === 'Enter' && !showingCollectionInfo.value) columns.expand('detail')
   }
   if (
     event.type === 'keydown' &&
@@ -954,11 +957,11 @@ onUnmounted(removeInputHandler)
         :x="detailX"
         :y="workspaceY"
         :height="middleHeight"
-        :label="showingFavoriteFolders ? collectionLabel : '题目描述'"
+        :label="showingCollectionInfo ? collectionLabel : '题目描述'"
         icon="≡"
       />
       <TBox
-        v-else-if="showingFavoriteFolders"
+        v-else-if="showingCollectionInfo"
         :x="detailX"
         :y="workspaceY"
         :w="detailWidth"
