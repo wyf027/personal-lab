@@ -326,6 +326,7 @@ function key() {
   return selected[0] + ':' + lang.selectedIndex
 }
 function code() {
+  clearResult()
   const l = lang.selectedIndex
   byId('badge').textContent = ['JS', 'PY', 'JV', 'C++'][l]
   byId('file').textContent = selected[0] + '.' + selected[7] + ['.js', '.py', '.java', '.cpp'][l]
@@ -381,6 +382,7 @@ function syncScroll() {
 }
 edit.onscroll = syncScroll
 edit.oninput = () => {
+  clearResult()
   drafts.set(key(), edit.value)
   paint(edit.value)
 }
@@ -422,7 +424,14 @@ byId('today').onclick = () => {
   render()
 }
 byId('today').title = '每日轮换一道演示题'
+let resultTimer
+function clearResult() {
+  clearTimeout(resultTimer)
+  byId('result').hidden = true
+  byId('run').disabled = byId('submit').disabled = false
+}
 byId('cases').onclick = () => {
+  clearResult()
   const sample = byId('sample')
   sample.hidden = !sample.hidden
   byId('cases').setAttribute('aria-expanded', String(!sample.hidden))

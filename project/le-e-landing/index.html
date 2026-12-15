@@ -11,7 +11,9 @@
     <title>le-e · 在终端里刷 LeetCode</title>
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="demo.css" />
     <script src="app.js" defer></script>
+    <script src="demo.js" defer></script>
   </head>
   <body id="top">
     <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -67,7 +69,9 @@
           <div class="window" id="window" aria-label="le-e 交互演示">
             <div class="bar">
               <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-              <span>le-e · 终端工作区</span
+              <span>le-e · 终端工作区</span>
+              <button id="login" aria-haspopup="dialog" title="观看 Chrome 登录演示">
+                <svg><use href="#play" /></svg>登录演示</button
               ><button id="zoom" aria-label="放大工作区" title="放大工作区">
                 <svg><use href="#expand" /></svg>
               </button>
@@ -135,7 +139,16 @@
                 <div class="status">
                   <span id="editStatus">点击代码编辑</span><span>UTF-8 · Micro</span>
                 </div>
-                <button id="cases" aria-expanded="false">测试用例 <span>⌃</span></button>
+                <div class="runner">
+                  <button id="cases" aria-expanded="false" aria-controls="sample">测试用例 <span>⌃</span></button>
+                  <button id="run" title="执行代码演示 (F3)">▷ 执行代码</button>
+                  <button id="submit" title="模拟提交 (F4)" aria-haspopup="dialog">提交</button>
+                </div>
+                <div id="result" role="status" hidden>
+                  <button aria-label="关闭结果" id="dismiss">×</button>
+                  <strong id="verdict"></strong>
+                  <pre id="output"></pre>
+                </div>
                 <pre id="sample" hidden></pre>
               </section>
               <div
@@ -161,7 +174,7 @@
           <p class="hint">
             <span class="desktop-hint">拖动分隔线调整布局，双击窄栏展开，点击代码即可编辑。</span
             ><span class="mobile-hint">点击上方标签切换题库、题面和代码。</span
-            >示例仅在当前页面生效，运行和提交请使用终端应用。
+            >执行和提交展示示例结果，不会运行或上传你的代码。
           </p>
         </div>
       </section>
@@ -294,5 +307,27 @@ corepack pnpm start</pre>
         >反馈问题 ↗</a
       >
     </footer>
+    <dialog id="walkthrough" aria-labelledby="movie-title">
+      <div class="movie-head">
+        <h2 id="movie-title">从 Chrome 登录力扣</h2>
+        <button id="close-movie" aria-label="关闭演示">×</button>
+      </div>
+      <video controls playsinline preload="none" aria-label="下载演示扩展、授权、打开力扣并返回终端"
+        src="assets/login.mp4">
+        <track kind="captions" srclang="zh" label="中文" src="assets/login.vtt" />
+      </video>
+      <p>流程演示 · 不会安装扩展或登录账号。当前终端版沿用本机 LeetCode CLI 的登录状态。</p>
+    </dialog>
+    <dialog id="confirm-submit" aria-labelledby="confirm-title">
+      <form method="dialog">
+        <h2 id="confirm-title">提交解答？</h2>
+        <p id="selection"></p>
+        <p>仅演示评测流程，不会向力扣提交代码。</p>
+        <div>
+          <button value="cancel" autofocus>取消</button>
+          <button value="submit">确认提交</button>
+        </div>
+      </form>
+    </dialog>
   </body>
 </html>
