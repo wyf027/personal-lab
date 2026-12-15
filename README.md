@@ -23,6 +23,7 @@
 - [react-book](project/react-book/)
 - [react-demo](project/react-demo/)
 - [screenshot-workflow-lite](project/screenshot-workflow-lite/)
+- [Slides React 创作台](project/slides-react/) · 42 款演示模板与多页预览
 - [upload](project/upload/)
 
 [实验](test/) · [JavaScript 专题](js专题/) · [重构](refactoring/) · [工程文档](docs/)
