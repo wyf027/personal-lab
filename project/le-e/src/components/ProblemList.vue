@@ -54,14 +54,18 @@ const clip = (value: string, width: number): string => {
 
 const rowText = (problem: ProblemSummary): string => {
   const marker = problem.id === props.selectedId ? '>' : ' '
+  const id = problem.frontendId ?? String(problem.id)
+  if (props.width < 12) return clip(id, props.width - 3)
+  if (props.width < 28)
+    return clip(`${marker}${id} ${problem.localizedTitle ?? problem.title}`, props.width - 3)
   const starred = problem.starred ? '★' : ' '
   const solved =
     problem.solveStatus === 'solved' ? '✓' : problem.solveStatus === 'attempted' ? '~' : ' '
-  const prefix = `${marker}${starred}${solved} ${(problem.frontendId ?? String(problem.id)).padStart(4)} `
+  const prefix = `${marker}${starred}${solved} ${id.padStart(4)} `
   const difficulty = problem.difficulty.padEnd(6)
   const titleWidth = Math.max(
-    8,
-    props.width - 2 - stringWidth(prefix) - stringWidth(difficulty) - 1,
+    1,
+    props.width - 3 - stringWidth(prefix) - stringWidth(difficulty) - 1,
   )
   const title = clip(problem.localizedTitle ?? problem.title, titleWidth)
   const paddedTitle = `${title}${' '.repeat(Math.max(0, titleWidth - stringWidth(title)))}`

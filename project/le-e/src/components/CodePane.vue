@@ -63,7 +63,7 @@ const runs = computed(() => {
     const line = buffer.getLine(buffer.viewportY + y)
     let previous: (typeof output)[number] | undefined
     let previousStyle = ''
-    for (let x = 0; x < terminal.cols; x++) {
+    for (let x = 0; x < Math.min(terminal.cols, props.width - 2); x++) {
       const cell = line?.getCell(x)
       if (!cell || cell.getWidth() === 0) continue
       const cursor =
@@ -101,7 +101,14 @@ const popup = computed(() => {
   void props.editor.state.revision
   const state = props.editor.state,
     terminal = props.editor.terminal
-  if (!props.focused || !state.active || state.saving || !state.completionItems.length) return null
+  if (
+    props.width < 12 ||
+    !props.focused ||
+    !state.active ||
+    state.saving ||
+    !state.completionItems.length
+  )
+    return null
   const count = Math.max(1, Math.min(6, state.completionItems.length, terminal.rows - 4))
   const w = Math.min(
     terminal.cols,

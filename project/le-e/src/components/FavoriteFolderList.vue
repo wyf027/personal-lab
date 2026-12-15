@@ -44,6 +44,11 @@ watch(
   },
   { immediate: true },
 )
+const emptyText = computed(
+  () =>
+    props.error ||
+    (props.label ? '暂无匹配题单，按 / 搜索或 r 重试。' : '暂无收藏夹。请确认 LeetCode 已登录。'),
+)
 const visible = computed(() => props.folders.slice(start.value, start.value + contentRows.value))
 
 const clip = (value: string, width: number): string => {
@@ -60,6 +65,7 @@ const rowText = (
   folder: FavoriteFolder & { questionCount?: number; premium?: boolean },
 ): string => {
   const marker = folder.slug === props.selectedSlug ? '>' : ' '
+  if (props.width < 20) return clip(folder.name, props.width - 3)
   const suffix = `${folder.questionCount ?? folder.questions.length} 题${folder.premium ? ' · 会员' : folder.writable ? '' : ' · 只读'}`
   const nameWidth = Math.max(4, props.width - 4 - stringWidth(marker) - stringWidth(suffix))
   const name = clip(folder.name, nameWidth)
@@ -85,16 +91,7 @@ const rowText = (
       :value="`◐ 加载${label ?? '收藏夹'}中…`"
       :style="THEME.warning"
     />
-    <TText
-      v-else-if="folders.length === 0"
-      :x="1"
-      :y="1"
-      :value="
-        error ||
-          (label ? '暂无匹配题单，按 / 搜索或 r 重试。' : '暂无收藏夹。请确认 LeetCode 已登录。')
-      "
-      :style="THEME.muted"
-    />
+    <TText v-else-if="folders.length === 0" :x="1" :y="1" :value="emptyText" :style="THEME.muted" />
     <TView
       v-for="(folder, index) in visible"
       v-show="!loading"
