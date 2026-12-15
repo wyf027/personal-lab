@@ -18,11 +18,12 @@ export function useWorkspaceColumns(columns: () => number) {
   })
   const results = ref(false)
   let savedList: number | null = null
+  let listBeforeSqueeze: number | null = null
   let savedRatio = 0.5
   let initialRatio = 0.5
 
-  // Leave one expandable cell beyond each inner rail.
-  const maxList = computed(() => columns() - 2 * railWidth)
+  // Both adjacent panels share the cell occupied by their divider.
+  const maxList = computed(() => columns() - 2 * (railWidth - 1))
   const listWidth = computed(() =>
     mode.value !== '三栏'
       ? 0
@@ -34,12 +35,13 @@ export function useWorkspaceColumns(columns: () => number) {
   const detailX = computed(() => Math.max(0, listWidth.value - 1))
   const minX = computed(() => detailX.value + railWidth - 1)
   const maxX = computed(() => columns() - railWidth)
-  const travel = computed(() => Math.max(1, maxX.value - minX.value))
+  const travel = computed(() => Math.max(0, maxX.value - minX.value))
   const sideResults = computed(() => results.value && travel.value >= 4)
   const editorX = computed(() => {
     if (mode.value === '专注') return 0
     if (ratio.value === 0 || sideResults.value) return minX.value
     if (ratio.value === 1) return maxX.value
+    if (travel.value < 2) return minX.value + Math.round(travel.value * ratio.value)
     return (
       minX.value + Math.max(1, Math.min(travel.value - 1, Math.round(travel.value * ratio.value)))
     )
@@ -55,6 +57,7 @@ export function useWorkspaceColumns(columns: () => number) {
   function begin(split: Split) {
     if (split === 'list') {
       if (!listCollapsed.value) savedList = requestedList.value
+      if (travel.value >= 2) listBeforeSqueeze = requestedList.value
     } else {
       initialRatio = ratio.value
       if (!detailCollapsed.value && !editorCollapsed.value) savedRatio = ratio.value
@@ -64,6 +67,7 @@ export function useWorkspaceColumns(columns: () => number) {
     if (split === 'list') {
       requestedList.value = Math.max(railWidth, Math.min(maxList.value, x + 1))
     } else {
+      if (!travel.value) return
       results.value = false
       ratio.value = Math.max(0, Math.min(1, (x - minX.value) / travel.value))
     }
@@ -84,6 +88,18 @@ export function useWorkspaceColumns(columns: () => number) {
       if (listCollapsed.value) requestedList.value = savedList
       return
     }
+    if (!(pane === 'detail' ? detailCollapsed.value : editorCollapsed.value)) return
+    if (travel.value < 2) {
+      const both = detailCollapsed.value && editorCollapsed.value
+      requestedList.value = listBeforeSqueeze
+      if (travel.value < 2) requestedList.value = null
+      if (both) {
+        if (ratio.value > 0 && ratio.value < 1) savedRatio = ratio.value
+        results.value = false
+        ratio.value = pane === 'editor' ? 0 : 1
+        return
+      }
+    }
     if (sideResults.value) {
       results.value = false
       ratio.value = pane === 'editor' ? 0 : 1
@@ -94,7 +110,10 @@ export function useWorkspaceColumns(columns: () => number) {
   function setMode(value: LayoutMode) {
     results.value = false
     mode.value = value
-    if (value === '三栏') expand('problems')
+    if (value === '三栏') {
+      if (travel.value < 2) requestedList.value = null
+      expand('problems')
+    }
     if (value !== '专注' && (ratio.value === 0 || ratio.value === 1))
       ratio.value = value === '三栏' ? 0.41 : 0.39
   }
