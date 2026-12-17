@@ -15,6 +15,7 @@
 - [lan-desktop-share](project/lan-desktop-share/)
 - [le-e](project/le-e/) · [产品主页与交互演示](https://le-e.w027.workers.dev/)
 - [le-e-landing](project/le-e-landing/)
+- [本地网页版终端](project/local-web-terminal/) · 浏览器和本地终端共享 tmux 会话
 - [mini-react](project/mini-react/)
 - [nodepod-demo](project/nodepod-demo/)
 - [ontology-graph-demo](project/ontology-graph-demo/)
