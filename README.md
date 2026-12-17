@@ -22,7 +22,6 @@
 - [open-file-viewer-demo](project/open-file-viewer-demo/)
 - [rag-flow-demo](project/rag-flow-demo/)
 - [react-book](project/react-book/)
-- [react-demo](project/react-demo/)
 - [screenshot-workflow-lite](project/screenshot-workflow-lite/)
 - [upload](project/upload/)
 
