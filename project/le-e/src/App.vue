@@ -3,6 +3,7 @@ import { TBox, TText } from '@simon_he/vue-tui'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 
 import type { AppController, EditorPosition } from './application/createAppController'
+import { createEditorWorkspace } from './application/editorWorkspace'
 import { createKeyRouter } from './application/keyRouter'
 import type { UiInteractionState } from './application/keyRouter'
 import type { TerminalInputBus, TerminalInputEvent } from './application/terminalInput'
@@ -308,8 +309,7 @@ watch(
 
 const focusOrder = computed(() => {
   const order: UiInteractionState['focus'][] = []
-  if (!props.editor?.state.active && mode.value === '三栏' && !listCollapsed.value)
-    order.push('problems')
+  if (mode.value === '三栏' && !listCollapsed.value) order.push('problems')
   if (mode.value !== '专注' && !detailCollapsed.value) order.push('detail')
   if (!editorCollapsed.value) order.push('editor')
   order.push('log')
@@ -317,7 +317,7 @@ const focusOrder = computed(() => {
 })
 function restoreColumn(column: Column) {
   columns.expand(column)
-  if (column !== 'problems' || !props.editor?.state.active) ui.focus = column
+  ui.focus = column
 }
 watch([listCollapsed, detailCollapsed, editorCollapsed], () => {
   if (ui.focus !== 'filters' && !focusOrder.value.includes(ui.focus))
@@ -344,12 +344,40 @@ const openFavoriteFolder = (slug: string): void => {
   ui.focus = 'problems'
   ui.detailScroll = 0
 }
+const workspace = createEditorWorkspace({
+  active: () =>
+    props.editor?.state.active === true && props.controller.state.activeOperation === 'edit',
+  available: () => !!props.editor,
+  idle: () => props.controller.state.activeOperation === null,
+  saveAndClose: () => props.editor?.save(true) ?? Promise.resolve(false),
+  edit: (position) => {
+    columns.expand('editor')
+    return props.controller.editSelected(position)
+  },
+  focus: () => restoreColumn('editor'),
+  error: () => props.editor?.state.error || props.controller.state.lastError?.message || '',
+})
+watch(
+  () => workspace.state.error,
+  (error) => {
+    if (error) actionMessage.value = error
+  },
+)
 const selectProblem = (id: number): void => {
-  if (props.controller.state.activeOperation !== null || props.editor?.state.active) return
-  props.controller.selectProblem(id)
-  ui.focus = 'problems'
-  ui.detailScroll = 0
-  void props.controller.loadSelectedDetail()
+  if (
+    id === props.controller.state.selectedProblemId &&
+    (props.editor?.state.active || loadingDetail.value)
+  ) {
+    startEditing()
+    return
+  }
+  void workspace.run(async () => {
+    props.controller.selectProblem(id)
+    if (props.controller.state.selectedProblemId !== id) return false
+    restoreColumn('detail')
+    ui.detailScroll = 0
+    return props.controller.loadSelectedDetail()
+  }, true)
 }
 
 const openDailyProblem = (): void => {
@@ -366,7 +394,7 @@ const openDailyProblem = (): void => {
   if (mode.value === '专注') switchLayout('双栏')
   restoreColumn('detail')
   ui.detailScroll = 0
-  void props.controller.openDailyProblem()
+  void workspace.run(() => props.controller.openDailyProblem(), true)
 }
 
 const openBreadcrumbRoot = (): void => {
@@ -376,11 +404,43 @@ const openBreadcrumbRoot = (): void => {
   ui.detailScroll = 0
 }
 
-const handleInput = createKeyRouter({
+const rawHandleInput = createKeyRouter({
   controller: props.controller,
   ui,
   requestExit: props.requestExit,
+  openProblem: () => {
+    if (props.editor?.state.active || loadingDetail.value) startEditing()
+    else void workspace.run(() => props.controller.loadSelectedDetail(), true)
+  },
 })
+const handleInput = (event: TerminalInputEvent): boolean => {
+  if (
+    props.editor?.state.active &&
+    !ui.helpOpen &&
+    !props.controller.state.submitDialog.open &&
+    !props.controller.state.cookieLogin.open
+  ) {
+    const key =
+      event.type === 'keydown'
+        ? event.key.toLowerCase()
+        : event.type === 'input' && event.inputType === 'insertLineBreak'
+          ? 'enter'
+          : ''
+    const changesContext = ui.searchMode
+      ? key === 'enter'
+      : ['f', 'v', 'o', '[', ']', 'a', 'c', 'd', 'g', 'r', 'q', 'escape', 'backspace'].includes(
+          key,
+        ) ||
+        ((ui.focus === 'problems' || ui.focus === 'filters') &&
+          ['arrowup', 'arrowdown', 'j', 'k'].includes(key)) ||
+        (key === 'enter' && showingFavoriteFolders.value)
+    if (changesContext) {
+      void workspace.run(() => rawHandleInput(event))
+      return true
+    }
+  }
+  return rawHandleInput(event)
+}
 
 type Divider = 'width' | 'list' | 'log'
 const actionBusy = ref(false)
@@ -481,7 +541,6 @@ const editorAction = async (action: 'save' | 'test' | 'submit') => {
     actionBusy.value = false
   }
 }
-let editSession: Promise<boolean> | undefined
 let pendingEdit: { id: number; position: EditorPosition | undefined } | undefined
 watch(loadingDetail, (loading) => {
   if (loading || !pendingEdit) return
@@ -495,10 +554,8 @@ function startEditing(position?: EditorPosition) {
     pendingEdit = { id: selectedProblem.value.id, position }
     return
   }
-  if (props.controller.state.activeOperation) return
   actionMessage.value = ''
-  columns.expand('editor')
-  editSession = props.controller.editSelected(position)
+  workspace.open(position)
 }
 
 let leavingEditor = false
@@ -507,6 +564,7 @@ async function leaveEditor(event: TerminalInputEvent & { cellX: number; cellY: n
   if (!editor || leavingEditor || actionBusy.value) return
   leavingEditor = true
   const { cols, rows } = props.screen
+  const editSession = workspace.session
   const pending = setTimeout(() => {
     actionMessage.value = '正在保存…'
   }, 400)
@@ -540,7 +598,7 @@ async function leaveEditor(event: TerminalInputEvent & { cellX: number; cellY: n
     props.inputBus.dispatch(event)
 }
 const removeInputHandler = props.inputBus.setHandler((event) => {
-  if (leavingEditor) return true
+  if (leavingEditor || workspace.state.busy) return true
   if (event.type === 'pointerdown' || event.type === 'keydown') pendingEdit = undefined
   if (tooSmall.value) {
     dragging.value = false
@@ -576,8 +634,12 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
       event.cellY >= workspaceY.value + 3 &&
       event.cellY < logY.value
     if (!modal && props.editor?.state.active && !inEditor) {
-      void leaveEditor(event)
-      return true
+      // A problem row handles saving itself so the current row can refocus Micro.
+      const problemRow = problemList.value?.hasRowAt(event.cellX, event.cellY)
+      if (!problemRow) {
+        void leaveEditor(event)
+        return true
+      }
     }
     if (
       !modal &&
@@ -806,7 +868,7 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
   }
   if (ui.focus === 'editor' && props.editor?.state.active && !editorCollapsed.value)
     return props.editor.input(event)
-  if (event.type === 'keydown' && !props.editor?.state.active) {
+  if (event.type === 'keydown') {
     if (['/', 'v', 'o', '[', ']'].includes(event.key)) {
       if (mode.value !== '三栏') switchLayout('三栏')
       columns.expand('problems')
@@ -817,21 +879,16 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     }
     if (event.key === 'Enter' && !showingCollectionInfo.value) columns.expand('detail')
   }
-  if (
-    event.type === 'keydown' &&
-    event.key === 'e' &&
-    props.controller.state.activeOperation === null
-  ) {
-    startEditing()
-    return true
-  }
-  if (
-    ui.focus !== 'editor' &&
-    event.type === 'keydown' &&
-    (event.key === 't' || event.key === 's')
-  ) {
-    void editorAction(event.key === 't' ? 'test' : 'submit')
-    return true
+  if (event.type === 'keydown') {
+    const key = event.key.toLowerCase()
+    if (key === 'e') {
+      startEditing()
+      return true
+    }
+    if (ui.focus !== 'editor' && (key === 't' || key === 's')) {
+      void editorAction(key === 't' ? 'test' : 'submit')
+      return true
+    }
   }
   if (
     ui.focus === 'log' &&
@@ -842,15 +899,7 @@ const removeInputHandler = props.inputBus.setHandler((event) => {
     ui.logScroll = Math.max(0, ui.logScroll + (logTab.value === 'logs' ? -step : step))
     return true
   }
-  if (props.controller.state.activeOperation === 'edit') {
-    if (
-      event.type === 'keydown' &&
-      ['ArrowUp', 'ArrowDown', 'j', 'k'].includes(event.key) &&
-      ui.focus !== 'problems'
-    )
-      return handleInput(event)
-    return true
-  }
+  if (props.controller.state.activeOperation === 'edit' && !props.editor?.state.active) return true
   if (ui.focus === 'editor') {
     if (event.type === 'keydown' && event.key === 'Tab') {
       ui.focus = 'log'

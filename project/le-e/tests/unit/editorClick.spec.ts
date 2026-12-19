@@ -4,7 +4,10 @@ import { expect, it, vi } from 'vitest'
 
 import App from '../../src/App.vue'
 import { createAppController } from '../../src/application/createAppController'
-import { createTerminalInputBus } from '../../src/application/terminalInput'
+import {
+  createTerminalInputBus,
+  type TerminalInputHandler,
+} from '../../src/application/terminalInput'
 import { createEmbeddedMicro } from '../../src/infrastructure/embeddedMicro'
 import type { LeetCodeGateway } from '../../src/infrastructure/leetcodeGateway'
 
@@ -13,7 +16,7 @@ function setup() {
     gateway: { clearSessionCookie: vi.fn() } as unknown as LeetCodeGateway,
   })
   const editor = createEmbeddedMicro()
-  const fallback = vi.fn(() => false)
+  const fallback = vi.fn<TerminalInputHandler>(() => false)
   const inputBus = createTerminalInputBus(fallback)
   const screen = { cols: 160, rows: 42 }
   controller.state.problems = [
@@ -49,7 +52,7 @@ function setup() {
     editor.dispose()
     controller.dispose()
   }
-  return { app, editor, click, edit, fallback, dispose }
+  return { app, controller, editor, inputBus, click, edit, fallback, dispose }
 }
 
 it('starts editing at the clicked template position without activating on the toolbar or divider', async () => {
@@ -133,6 +136,53 @@ it('keeps code visible across the empty launch and exit screens of Micro', async
     })
   } finally {
     load.mockRestore()
+    dispose()
+  }
+})
+
+it('opens Micro on Enter, refocuses the same row and saves before changing problems', async () => {
+  const { app, controller, editor, inputBus, click, edit, fallback, dispose } = setup()
+  const { state } = controller
+  state.problems.push({ ...state.problems[0]!, id: 2, title: 'Next' })
+  fallback.mockImplementation((event) => app.events.dispatch(event))
+  vi.spyOn(controller, 'loadSelectedDetail').mockResolvedValue(true)
+  let finish = () => {}
+  edit.mockImplementation(() => {
+    state.activeOperation = 'edit'
+    editor.state.active = true
+    return new Promise<boolean>((resolve) => {
+      finish = () => {
+        editor.state.active = false
+        state.activeOperation = null
+        resolve(true)
+      }
+    })
+  })
+  const save = vi.spyOn(editor, 'save').mockResolvedValueOnce(false).mockResolvedValue(true)
+  try {
+    await nextTick()
+    app.scheduler.flush()
+    inputBus.dispatch({ type: 'keydown', key: 'Enter' })
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    app.scheduler.flush()
+    click(11, 6)
+    expect(save).not.toHaveBeenCalled()
+    expect(edit).toHaveBeenCalledTimes(1)
+
+    click(11, 7)
+    await nextTick()
+    expect(save).toHaveBeenCalledWith(true)
+    expect(state.selectedProblemId).toBe(1)
+
+    click(11, 7)
+    await nextTick()
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(state.selectedProblemId).toBe(1)
+    finish()
+    await vi.waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+    expect(state.selectedProblemId).toBe(2)
+  } finally {
+    finish()
     dispose()
   }
 })
